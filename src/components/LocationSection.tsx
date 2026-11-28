@@ -136,14 +136,23 @@ export const LocationSection: React.FC<LocationSectionProps> = ({ onNavigateToSe
         {/* Right: Opening Hours & Service Coverage Areas */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-slate-900 text-white rounded-2xl p-6 sm:p-8 border border-slate-800 shadow-md space-y-6">
-            <div className="space-y-1">
-              <span className="text-[#0984E3] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                Workshop Schedule
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <span className="text-[#0984E3] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5" />
+                  Workshop Schedule
+                </span>
+                <h3 className="text-xl font-bold text-white">
+                  Opening Hours
+                </h3>
+              </div>
+              <span
+                data-testid="location-opening-time-badge"
+                className="inline-flex items-center gap-1.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-bold px-3 py-1.5 rounded-lg"
+              >
+                <Clock className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Opens at 8:00 AM (Mon–Sat)</span>
               </span>
-              <h3 className="text-xl font-bold text-white">
-                Opening Hours
-              </h3>
             </div>
 
             {/* Hours List */}

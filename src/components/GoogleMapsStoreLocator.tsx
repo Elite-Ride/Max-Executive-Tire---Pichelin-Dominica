@@ -389,7 +389,7 @@ export const GoogleMapsStoreLocator: React.FC = () => {
                         <div className="text-xs space-y-1 text-slate-600">
                           <div className="flex items-center gap-1.5">
                             <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>Mon–Sat: 7:30 AM – 6:00 PM</span>
+                            <span>Mon–Sat: 8:00 AM – 6:00 PM</span>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -524,7 +524,7 @@ export const GoogleMapsStoreLocator: React.FC = () => {
                     <div className="text-xs space-y-1.5 py-2 text-slate-600">
                       <div className="flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Mon–Sat: 7:30 AM – 6:00 PM</span>
+                        <span>Mon–Sat: 8:00 AM – 6:00 PM</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />

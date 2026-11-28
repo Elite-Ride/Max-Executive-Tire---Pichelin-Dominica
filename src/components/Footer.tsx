@@ -36,7 +36,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab, onOpenSOS, onOpenA
           
           {/* Col 1: Brand & Bio */}
           <div className="space-y-4">
-            <div className="cursor-pointer" onClick={() => { setActiveTab('inventory'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+            <div className="cursor-pointer" onClick={() => { setActiveTab('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
               <BrandLogo variant="navbar" showTagline={true} />
             </div>
 
@@ -64,7 +64,14 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab, onOpenSOS, onOpenA
             <ul className="space-y-2 text-xs">
               <li>
                 <button
-                  onClick={() => { setActiveTab('inventory'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  onClick={() => {
+                    setActiveTab('inventory');
+                    setTimeout(() => {
+                      const el = document.getElementById('tyres-catalog-grid');
+                      if (el) el.scrollIntoView({ behavior: 'smooth' });
+                      else window.scrollTo({ top: 400, behavior: 'smooth' });
+                    }, 80);
+                  }}
                   className="hover:text-[#0984E3] transition"
                 >
                   New & Used Tyre Inventory
@@ -105,11 +112,11 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab, onOpenSOS, onOpenA
             <ul className="space-y-1.5 text-xs text-slate-400">
               <li className="flex justify-between">
                 <span>Mon – Fri:</span>
-                <span className="text-white font-semibold">7:30 AM – 6:00 PM</span>
+                <span className="text-white font-semibold">8:00 AM – 6:00 PM</span>
               </li>
               <li className="flex justify-between">
                 <span>Saturday:</span>
-                <span className="text-white font-semibold">7:30 AM – 5:30 PM</span>
+                <span className="text-white font-semibold">8:00 AM – 5:30 PM</span>
               </li>
               <li className="flex justify-between text-[#0984E3] font-bold">
                 <span>Sunday:</span>

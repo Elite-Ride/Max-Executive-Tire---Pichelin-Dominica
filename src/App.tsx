@@ -14,6 +14,8 @@ import { AdminOrdersModal, AdminOrder } from './components/AdminOrdersModal';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { DeviceSimulatorModal, DevicePlatform } from './components/DeviceSimulatorModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { CustomerReviewsSection } from './components/CustomerReviewsSection';
+import { InteractiveFittingGuide } from './components/InteractiveFittingGuide';
 import { Footer } from './components/Footer';
 import { useVolcoraCashDrawer } from './utils/useVolcoraCashDrawer';
 import { TYRES_DATA, getRepresentativeVehicleForTyre } from './data/tyresData';
@@ -32,7 +34,7 @@ import { SHOP_LOCATION_INFO } from './data/servicesData';
 import { triggerAddToCartHaptic, triggerSOSHaptic } from './utils/haptics';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<string>('inventory');
+  const [activeTab, setActiveTab] = useState<string>('home');
   const [servicesSubTab, setServicesSubTab] = useState<'services' | 'disposal'>('services');
   const [bgTheme, setBgTheme] = useState<BackgroundTheme>(() => {
     try {
@@ -177,14 +179,14 @@ export default function App() {
       items: [
         {
           id: 'cart-5',
-          tyre: TYRES_DATA[1] || TYRES_DATA[0],
+          tyre: TYRES_DATA[2] || TYRES_DATA[0],
           quantity: 2,
           includeMounting: true,
           includeNewValves: true,
           includeShredding: true
         }
       ],
-      totalXCD: ((TYRES_DATA[1] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 2,
+      totalXCD: ((TYRES_DATA[2] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 2,
       paymentMethod: 'Pay at Shop / WhatsApp',
       timestamp: 'Today, 9:15 AM',
       paymentStatus: 'Pending',
@@ -309,14 +311,14 @@ export default function App() {
           items: [
             {
               id: 'cart-5',
-              tyre: TYRES_DATA[1] || TYRES_DATA[0],
+              tyre: TYRES_DATA[2] || TYRES_DATA[0],
               quantity: 2,
               includeMounting: true,
               includeNewValves: true,
               includeShredding: true
             }
           ],
-          totalXCD: ((TYRES_DATA[1] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 2,
+          totalXCD: ((TYRES_DATA[2] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 2,
           paymentMethod: 'Pay at Shop / WhatsApp',
           timestamp: 'Today, 9:15 AM',
           paymentStatus: 'Pending',
@@ -588,7 +590,7 @@ export default function App() {
   useEffect(() => {
     if (activeTab === 'admin') {
       handleOpenAdmin();
-      setActiveTab('inventory');
+      setActiveTab('home');
     }
   }, [activeTab]);
 
@@ -939,7 +941,14 @@ export default function App() {
         <Hero
           onSearchClick={() => {
             setActiveTab('inventory');
-            window.scrollTo({ top: 400, behavior: 'smooth' });
+            setTimeout(() => {
+              const el = document.getElementById('tyres-catalog-grid');
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth' });
+              } else {
+                window.scrollTo({ top: 400, behavior: 'smooth' });
+              }
+            }, 80);
           }}
           onBookServiceClick={() => {
             setActiveTab('services');
@@ -956,8 +965,8 @@ export default function App() {
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-12"
         >
           
-          {/* TAB 1: Inventory & Sales */}
-          {activeTab === 'inventory' && (
+          {/* TAB 1: Home Search Overview & Dedicated Tyre Inventory */}
+          {(activeTab === 'home' || activeTab === 'inventory') && (
             <div 
               className="space-y-8 animate-fade-in"
             >
@@ -972,7 +981,34 @@ export default function App() {
                 onSelectRim={setSelectedRim}
                 onSelectTyre={(tyre) => setSelectedTyreDetail(tyre)}
                 onAddToCart={handleAddToCart}
+                showInventoryGrid={activeTab === 'inventory'}
+                onOpenInventory={() => setActiveTab('inventory')}
+                onBackToHome={() => setActiveTab('home')}
+                activeCategory={selectedCategory}
+                onClearCategory={() => {
+                  setSelectedCategory('All Categories');
+                  setSelectedCondition('all');
+                }}
               />
+
+              <InteractiveFittingGuide
+                tyres={tyresWithOverrides}
+                onSelectCategory={(category, condition) => {
+                  setSelectedCategory(category);
+                  setSelectedCondition(condition || 'all');
+                  setSelectedRim('');
+                  setSearchQuery('');
+                  setActiveTab('inventory');
+                  setTimeout(() => {
+                    const el = document.getElementById('tyres-catalog-grid');
+                    if (el) el.scrollIntoView({ behavior: 'smooth' });
+                  }, 80);
+                }}
+                onSelectTyre={(tyre) => setSelectedTyreDetail(tyre)}
+                onAddToCart={handleAddToCart}
+              />
+
+              <CustomerReviewsSection />
             </div>
           )}
 

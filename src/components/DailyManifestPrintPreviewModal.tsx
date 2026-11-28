@@ -76,30 +76,47 @@ export const DailyManifestPrintPreviewModal: React.FC<DailyManifestPrintPreviewM
   // Totals calculations
   const totals = useMemo(() => {
     let totalTyres = 0;
+    let newTyresCount = 0;
+    let usedTyresCount = 0;
     let totalMounting = 0;
     let totalValves = 0;
     let totalShredding = 0;
+    let totalRevenueXCD = 0;
     const tyreSummaryMap: Record<string, number> = {};
 
     manifestOrders.forEach((order) => {
+      totalRevenueXCD += order.totalXCD || 0;
       (order.items || []).forEach((item) => {
         const qty = item.quantity || 1;
         totalTyres += qty;
+        if (item.tyre?.condition === 'new') {
+          newTyresCount += qty;
+        } else {
+          usedTyresCount += qty;
+        }
         if (item.includeMounting) totalMounting += qty;
         if (item.includeNewValves) totalValves += qty;
         if (item.includeShredding) totalShredding += qty;
 
-        const tyreLabel = `${item.tyre?.brand || 'Tyre'} ${item.tyre?.size || ''} (${item.tyre?.condition || 'Used'})`;
+        const tyreLabel = `${item.tyre?.brand || 'Tyre'} ${item.tyre?.modelName || ''} ${item.tyre?.size || ''} (${item.tyre?.condition === 'new' ? 'NEW' : 'USED'})`.replace(/\s+/g, ' ').trim();
         tyreSummaryMap[tyreLabel] = (tyreSummaryMap[tyreLabel] || 0) + qty;
       });
     });
 
+    const totalServicesRequested = totalMounting + totalValves + totalShredding;
+    const estimatedMinutes = totalMounting * 15 + totalValves * 5 + totalShredding * 3;
+
     return {
       totalOrders: manifestOrders.length,
       totalTyres,
+      newTyresCount,
+      usedTyresCount,
       totalMounting,
       totalValves,
       totalShredding,
+      totalServicesRequested,
+      estimatedMinutes,
+      totalRevenueXCD,
       tyreSummary: Object.entries(tyreSummaryMap).sort((a, b) => b[1] - a[1])
     };
   }, [manifestOrders]);
@@ -116,8 +133,8 @@ export const DailyManifestPrintPreviewModal: React.FC<DailyManifestPrintPreviewM
 
   const handleCopySummary = () => {
     const text = `MAX EXECUTIVE TIRES — DAILY SHOP FLOOR MANIFEST (${new Date().toLocaleDateString()})
-Total Active Orders: ${totals.totalOrders} | Total Tyres: ${totals.totalTyres}
-Mounting & Balancing: ${totals.totalMounting} | Valves: ${totals.totalValves} | Eco-Shred: ${totals.totalShredding}
+Pending Orders Compiled: ${totals.totalOrders} | Total Tyre Count: ${totals.totalTyres} (${totals.newTyresCount} New, ${totals.usedTyresCount} Used)
+Total Services Requested: ${totals.totalServicesRequested} (Mounting & Balancing: ${totals.totalMounting} | New Valves: ${totals.totalValves} | Eco-Shredding: ${totals.totalShredding})
 
 ${manifestOrders
   .map(
@@ -135,7 +152,7 @@ ${manifestOrders
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     doc.setFontSize(14);
     doc.setTextColor(15, 23, 42);
-    doc.text('MAX EXECUTIVE TIRES — DAILY SHOP FLOOR MANIFEST', 10, 15);
+    doc.text('MAX EXECUTIVE TIRES — DAILY SHOP FLOOR MANIFEST (A4)', 10, 15);
 
     doc.setFontSize(8);
     doc.setTextColor(100, 116, 139);
@@ -147,22 +164,35 @@ ${manifestOrders
 
     doc.setFontSize(9);
     doc.setTextColor(15, 23, 42);
-    doc.text(`Total Active Orders: ${totals.totalOrders}   |   Total Tyres: ${totals.totalTyres}   |   Mounting: ${totals.totalMounting}   |   Valves: ${totals.totalValves}`, 10, 29);
+    doc.text(
+      `Pending Orders: ${totals.totalOrders}  |  Total Tyre Count: ${totals.totalTyres}  |  Total Services Requested: ${totals.totalServicesRequested} (Mount: ${totals.totalMounting}, Valves: ${totals.totalValves}, Eco: ${totals.totalShredding})`,
+      10,
+      29
+    );
 
     let y = 36;
     manifestOrders.forEach((order, idx) => {
-      if (y > 270) {
+      if (y > 265) {
         doc.addPage();
         y = 15;
       }
+      const orderTyreQty = (order.items || []).reduce((acc, i) => acc + (i.quantity || 1), 0);
+      const orderServices: string[] = [];
+      (order.items || []).forEach((i) => {
+        const q = i.quantity || 1;
+        if (i.includeMounting) orderServices.push(`${q}x Mount`);
+        if (i.includeNewValves) orderServices.push(`${q}x Valves`);
+        if (i.includeShredding) orderServices.push(`${q}x Eco`);
+      });
+
       doc.setFontSize(8.5);
       doc.setTextColor(15, 23, 42);
-      doc.text(`${idx + 1}. #${order.reservationCode} - ${order.customerName} (${order.customerPhone})`, 10, y);
-      doc.text(`Vehicle: ${order.vehicleInfo || 'Standard'} | Scheduled: ${order.preferredDate || 'Today'}`, 10, y + 4);
+      doc.text(`${idx + 1}. #${order.reservationCode} - ${order.customerName} (${order.customerPhone}) [${order.dispatchStatus || 'Pending'}]`, 10, y);
+      doc.text(`Vehicle: ${order.vehicleInfo || 'Standard'} | Slot: ${order.preferredDate || 'Today'} | Tyres: ${orderTyreQty} | EC$ ${order.totalXCD}`, 10, y + 4);
 
-      const itemsStr = (order.items || []).map(i => `${i.quantity}x ${i.tyre?.brand} ${i.tyre?.size}`).join(', ');
+      const itemsStr = (order.items || []).map(i => `${i.quantity}x ${i.tyre?.brand} ${i.tyre?.size} (${i.tyre?.condition})`).join(', ');
       doc.setTextColor(71, 85, 105);
-      doc.text(`Tyres: ${itemsStr}`, 10, y + 8);
+      doc.text(`Pull: ${itemsStr} | Services: ${orderServices.join(', ') || 'Tyres Only'}`, 10, y + 8);
       y += 14;
     });
 
@@ -417,25 +447,33 @@ ${manifestOrders
             </div>
 
             {/* Quick Metrics Bar on A4 Header */}
-            <div className="kpis grid grid-cols-5 gap-2 mb-3">
+            <div className="kpis grid grid-cols-6 gap-2 mb-3">
               <div className="kpi bg-slate-50 border border-slate-300 p-2 rounded text-center">
-                <div className="text-[8.5px] font-black uppercase text-slate-500 tracking-wider">
-                  Active Orders
+                <div className="text-[8px] font-black uppercase text-slate-500 tracking-wider">
+                  Pending Orders
                 </div>
                 <div className="text-base font-black text-slate-900 leading-tight">
                   {totals.totalOrders}
                 </div>
               </div>
-              <div className="kpi bg-slate-50 border border-slate-300 p-2 rounded text-center">
-                <div className="text-[8.5px] font-black uppercase text-slate-500 tracking-wider">
-                  Tyres Needed
+              <div className="kpi bg-blue-50/70 border border-blue-300 p-2 rounded text-center">
+                <div className="text-[8px] font-black uppercase text-blue-800 tracking-wider">
+                  Total Tyre Count
                 </div>
                 <div className="text-base font-black text-blue-900 leading-tight">
                   {totals.totalTyres}
                 </div>
               </div>
+              <div className="kpi bg-indigo-50/70 border border-indigo-300 p-2 rounded text-center">
+                <div className="text-[8px] font-black uppercase text-indigo-800 tracking-wider">
+                  Total Services Req.
+                </div>
+                <div className="text-base font-black text-indigo-900 leading-tight">
+                  {totals.totalServicesRequested}
+                </div>
+              </div>
               <div className="kpi bg-slate-50 border border-slate-300 p-2 rounded text-center">
-                <div className="text-[8.5px] font-black uppercase text-slate-500 tracking-wider">
+                <div className="text-[8px] font-black uppercase text-slate-500 tracking-wider">
                   Mounting & Balance
                 </div>
                 <div className="text-base font-black text-slate-900 leading-tight">
@@ -443,7 +481,7 @@ ${manifestOrders
                 </div>
               </div>
               <div className="kpi bg-slate-50 border border-slate-300 p-2 rounded text-center">
-                <div className="text-[8.5px] font-black uppercase text-slate-500 tracking-wider">
+                <div className="text-[8px] font-black uppercase text-slate-500 tracking-wider">
                   Valve Stems
                 </div>
                 <div className="text-base font-black text-slate-900 leading-tight">
@@ -451,7 +489,7 @@ ${manifestOrders
                 </div>
               </div>
               <div className="kpi bg-slate-50 border border-slate-300 p-2 rounded text-center">
-                <div className="text-[8.5px] font-black uppercase text-slate-500 tracking-wider">
+                <div className="text-[8px] font-black uppercase text-slate-500 tracking-wider">
                   Eco-Shredding
                 </div>
                 <div className="text-base font-black text-emerald-800 leading-tight">
@@ -469,7 +507,7 @@ ${manifestOrders
                   <th className="border border-slate-900 p-1.5 text-left w-[135px]">Customer & Vehicle</th>
                   <th className="border border-slate-900 p-1.5 text-left w-[75px]">Scheduled</th>
                   <th className="border border-slate-900 p-1.5 text-left">Tyres to Pull & Mount</th>
-                  <th className="border border-slate-900 p-1.5 text-left w-[70px]">Services</th>
+                  <th className="border border-slate-900 p-1.5 text-left w-[82px]">Services Req.</th>
                   <th className="border border-slate-900 p-1.5 text-left w-[75px]">Payment</th>
                   <th className="border border-slate-900 p-1.5 text-left w-[130px]">Workshop Sign-Off</th>
                 </tr>
@@ -487,9 +525,12 @@ ${manifestOrders
                     const status = order.dispatchStatus || 'Pending';
 
                     const services: string[] = [];
-                    if (order.items?.some(i => i.includeMounting)) services.push('Mounting');
-                    if (order.items?.some(i => i.includeNewValves)) services.push('Valves');
-                    if (order.items?.some(i => i.includeShredding)) services.push('Eco-Shred');
+                    (order.items || []).forEach(i => {
+                      const q = i.quantity || 1;
+                      if (i.includeMounting) services.push(`${q}x Mounting`);
+                      if (i.includeNewValves) services.push(`${q}x Valves`);
+                      if (i.includeShredding) services.push(`${q}x Eco-Shred`);
+                    });
 
                     return (
                       <tr
@@ -597,21 +638,70 @@ ${manifestOrders
                   })
                 )}
               </tbody>
+              {manifestOrders.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-900 text-white font-black text-[9.5px] avoid-break">
+                    <td colSpan={4} className="border border-slate-900 p-1.5 text-right uppercase tracking-wider">
+                      DAILY SHOP FLOOR TOTALS ({totals.totalOrders} Pending Orders):
+                    </td>
+                    <td className="border border-slate-900 p-1.5 text-blue-300">
+                      {totals.totalTyres} Total Tyres ({totals.newTyresCount} New / {totals.usedTyresCount} Used)
+                    </td>
+                    <td className="border border-slate-900 p-1.5 text-emerald-300">
+                      {totals.totalServicesRequested} Services
+                    </td>
+                    <td className="border border-slate-900 p-1.5 text-amber-300">
+                      EC$ {totals.totalRevenueXCD.toLocaleString()}
+                    </td>
+                    <td className="border border-slate-900 p-1.5 text-[8.5px] text-slate-300">
+                      Est. Bay Time: ~{totals.estimatedMinutes}m
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
 
-            {/* Bulk Tyre Staging Summary for Rack Pullers */}
-            <div className="tyre-summary-box border border-slate-300 bg-slate-50 p-2.5 rounded mb-4 text-[9.5px]">
-              <div className="font-black uppercase tracking-wider text-slate-900 text-[9px] mb-1">
-                Tyre Warehouse Staging Summary for Rack Pullers:
+            {/* Bulk Tyre Staging Summary & Shop Floor Services Breakdown */}
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="tyre-summary-box border border-slate-300 bg-slate-50 p-2.5 rounded text-[9.5px]">
+                <div className="font-black uppercase tracking-wider text-slate-900 text-[9px] mb-1.5 flex items-center justify-between border-b border-slate-200 pb-1">
+                  <span>1. Warehouse Rack Puller Tyre Summary</span>
+                  <span className="text-blue-900 font-mono">Total: {totals.totalTyres} Tyres</span>
+                </div>
+                <div className="space-y-1 text-slate-700">
+                  {totals.tyreSummary.map(([label, qty], i) => (
+                    <div key={i} className="flex items-center gap-1.5">
+                      <span className="inline-block w-2.5 h-2.5 border border-slate-400 rounded-2xs bg-white shrink-0" />
+                      <span className="font-black text-slate-900">{qty}x</span>
+                      <span className="truncate">{label}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-slate-700">
-                {totals.tyreSummary.map(([label, qty], i) => (
-                  <div key={i} className="flex items-center gap-1">
-                    <span className="inline-block w-2.5 h-2.5 border border-slate-400 rounded-2xs bg-white" />
-                    <span className="font-black text-slate-900">{qty}x</span>
-                    <span>{label}</span>
+
+              <div className="tyre-summary-box border border-slate-300 bg-slate-50 p-2.5 rounded text-[9.5px]">
+                <div className="font-black uppercase tracking-wider text-slate-900 text-[9px] mb-1.5 flex items-center justify-between border-b border-slate-200 pb-1">
+                  <span>2. Shop Floor Services Requested Summary</span>
+                  <span className="text-indigo-900 font-mono">Total: {totals.totalServicesRequested} Ops</span>
+                </div>
+                <div className="space-y-1 text-slate-700">
+                  <div className="flex items-center justify-between">
+                    <span>• Wheel Mounting & Dynamic Balancing:</span>
+                    <strong className="font-black text-slate-900">{totals.totalMounting} Tyres</strong>
                   </div>
-                ))}
+                  <div className="flex items-center justify-between">
+                    <span>• High-Pressure Valve Stems Installation:</span>
+                    <strong className="font-black text-slate-900">{totals.totalValves} Stems</strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>• Eco-Shredding & Old Casing Disposal:</span>
+                    <strong className="font-black text-slate-900">{totals.totalShredding} Casings</strong>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200 font-black text-slate-900">
+                    <span>TOTAL WORKSHOP SERVICES REQUESTED:</span>
+                    <span className="text-indigo-800">{totals.totalServicesRequested} Services (~{totals.estimatedMinutes} mins)</span>
+                  </div>
+                </div>
               </div>
             </div>
 

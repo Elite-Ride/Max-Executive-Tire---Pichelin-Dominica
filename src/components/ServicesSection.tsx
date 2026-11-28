@@ -120,7 +120,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
             <div className="flex flex-wrap gap-4 text-xs font-semibold text-slate-300">
               <div className="flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
                 <Clock className="w-4 h-4 text-[#0984E3]" />
-                <span>Mon-Sat: 7:30 AM – 6:00 PM</span>
+                <span>Mon-Sat: 8:00 AM – 6:00 PM</span>
               </div>
               <div className="flex items-center gap-1.5 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />

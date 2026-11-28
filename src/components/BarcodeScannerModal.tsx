@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Tyre } from '../types';
 import { getTyreBarcodeValue, playScannerBeep } from '../utils/barcodeGenerator';
+import { matchTyreByQrOrSku, getTyreSkuCode } from '../utils/qrGenerator';
 import { TyreBarcodeLabel } from './TyreBarcodeLabel';
 
 interface ScanHistoryItem {
@@ -168,30 +169,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     const raw = inputCode.trim();
     if (!raw) return;
 
-    const normalizedRaw = raw.toLowerCase().replace(/[\s\/-]/g, '');
-
-    const matched = tyres.find((t) => {
-      const barcode = getTyreBarcodeValue(t).toLowerCase();
-      if (barcode === raw.toLowerCase()) return true;
-
-      const normBarcode = barcode.replace(/[\s\/-]/g, '');
-      if (normBarcode === normalizedRaw) return true;
-
-      const normSize = t.size.toLowerCase().replace(/[\s\/-]/g, '');
-      if (normSize === normalizedRaw) return true;
-
-      if (t.id.toLowerCase() === raw.toLowerCase()) return true;
-
-      // Partial size match if at least 5 chars (e.g. 20555)
-      if (normalizedRaw.length >= 5 && normSize.includes(normalizedRaw)) return true;
-
-      return false;
-    });
+    const { matchedTyre: matched, formatType } = matchTyreByQrOrSku(raw, tyres);
 
     if (matched) {
       if (soundEnabled) playScannerBeep(true);
       setActiveScannedTyre(matched);
-      setScanFeedback(`✓ Scanned: ${matched.brand} ${matched.size} (EC$ ${matched.priceXCD})`);
+      setScanFeedback(`✓ Scanned (${formatType}): ${getTyreSkuCode(matched)} — ${matched.brand} ${matched.size} (EC$ ${matched.priceXCD})`);
 
       // Add to session scan history
       const historyItem: ScanHistoryItem = {
@@ -203,7 +186,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setScanHistory((prev) => [historyItem, ...prev.slice(0, 24)]);
     } else {
       if (soundEnabled) playScannerBeep(false);
-      setScanFeedback(`⚠️ No inventory tyre matched barcode: "${raw}"`);
+      setScanFeedback(`⚠️ No inventory tyre SKU matched code: "${raw}"`);
     }
 
     setManualInput('');

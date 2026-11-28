@@ -112,9 +112,9 @@ export const Hero: React.FC<HeroProps> = ({
             </button>
           </div>
 
-          {/* High-Quality Professional Photographs Showcase: Pichelin Scenery & Tyre Workshop Bay */}
+          {/* High-Quality Professional Photograph Showcase: Pichelin Scenery */}
           <div className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
+            <div className="grid grid-cols-1 gap-4 text-left max-w-2xl mx-auto">
               {/* Pichelin Scenery Banner */}
               <div className="group relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl transition-all duration-300 hover:border-slate-700">
                 <div className="aspect-video w-full overflow-hidden bg-slate-950">
@@ -137,33 +137,6 @@ export const Hero: React.FC<HeroProps> = ({
                     </h3>
                     <p className="text-slate-300 text-[11px] font-medium leading-tight">
                       Maranatha Square gateway between Roseau and Grand Bay
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tyre Workshop Environment Banner */}
-              <div className="group relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl transition-all duration-300 hover:border-slate-700">
-                <div className="aspect-video w-full overflow-hidden bg-slate-950">
-                  <img
-                    src="/src/assets/images/workshop_bay_hero_1791187000502.jpg"
-                    alt="Max Executive Tires workshop bay with computer balancing and pneumatic mounting tools in Pichelin"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                </div>
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent pointer-events-none" />
-                <div className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-2">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold tracking-wider uppercase border border-emerald-500/30 mb-1">
-                      <Wrench className="w-3 h-3 text-emerald-400" />
-                      <span>Professional Fitting Bay</span>
-                    </span>
-                    <h3 className="text-white font-extrabold text-sm sm:text-base drop-shadow-md">
-                      Full-Service Tyre Workshop
-                    </h3>
-                    <p className="text-slate-300 text-[11px] font-medium leading-tight">
-                      Computerized wheel balancing, pneumatic mounting & pressure testing
                     </p>
                   </div>
                 </div>

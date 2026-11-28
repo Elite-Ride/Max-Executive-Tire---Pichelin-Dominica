@@ -718,7 +718,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
                     </div>
                     <p className="text-[10px] text-slate-500">
                       Maranatha Square, Main Highway, Pichelin, Dominica.<br />
-                      Mon–Fri: 7:30 AM – 6:00 PM • Sat: 7:30 AM – 5:30 PM
+                      Mon–Fri: 8:00 AM – 6:00 PM • Sat: 8:00 AM – 5:30 PM
                     </p>
                     <div className="font-mono text-[9px] text-slate-400 pt-1">
                       System Record ID: {order.id || order.reservationCode}

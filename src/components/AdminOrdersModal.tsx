@@ -51,7 +51,8 @@ import {
   Square,
   Calculator,
   BarChart2,
-  Server
+  Server,
+  QrCode
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -84,6 +85,7 @@ import { WhatsAppTemplateGeneratorModal } from './WhatsAppTemplateGeneratorModal
 import { OrderTimelineProgressBar } from './OrderTimelineProgressBar';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import { InventoryBarcodeCenterModal } from './InventoryBarcodeCenterModal';
+import { AdminQrRackLabelUtility } from './AdminQrRackLabelUtility';
 import { AdminSalesSummaryChart } from './AdminSalesSummaryChart';
 import { AdminMonthlyRevenueChart } from './AdminMonthlyRevenueChart';
 import { AdminWorkshopPerformanceReport } from './AdminWorkshopPerformanceReport';
@@ -91,6 +93,8 @@ import { AdminQuickBooksAccountingReport } from './AdminQuickBooksAccountingRepo
 import { AdminCashDrawerLogView } from './AdminCashDrawerLogView';
 import { AdminForecastRevenueView } from './AdminForecastRevenueView';
 import { AdminPerformanceSummaryView } from './AdminPerformanceSummaryView';
+import { AdminPerformanceDashboard } from './AdminPerformanceDashboard';
+import { AdminRevenueAndVolumeChart } from './AdminRevenueAndVolumeChart';
 import { useVolcoraCashDrawer } from '../utils/useVolcoraCashDrawer';
 import { AdminPosHardwareModal, HardwareStatusState } from './AdminPosHardwareModal';
 import { AdminAddOrderModal } from './AdminAddOrderModal';
@@ -191,7 +195,7 @@ export const AdminOrdersModal: React.FC<AdminOrdersModalProps> = ({
   onAddNewTyre,
   volcoraDrawer,
 }) => {
-  const [activeModalTab, setActiveModalTab] = useState<'orders' | 'inventory' | 'payroll' | 'staff' | 'analytics' | 'scanner' | 'barcodes' | 'history' | 'customers' | 'pos' | 'prices' | 'activity' | 'trends' | 'sales' | 'monthly-revenue' | 'performance' | 'workshop-report' | 'settings' | 'services' | 'myorders' | 'accounting' | 'drawer-log' | 'forecast'>('orders');
+  const [activeModalTab, setActiveModalTab] = useState<'orders' | 'daily-manifest' | 'inventory' | 'payroll' | 'staff' | 'analytics' | 'scanner' | 'barcodes' | 'qr-labels' | 'history' | 'customers' | 'pos' | 'prices' | 'activity' | 'trends' | 'sales' | 'monthly-revenue' | 'performance' | 'revenue-volume-30d' | 'workshop-report' | 'settings' | 'services' | 'myorders' | 'accounting' | 'drawer-log' | 'forecast'>('orders');
   const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = useState(false);
   const [isBarcodeCenterOpen, setIsBarcodeCenterOpen] = useState(false);
   const [customWhatsAppInput, setCustomWhatsAppInput] = useState(whatsappCustomMessage);
@@ -301,6 +305,27 @@ export const AdminOrdersModal: React.FC<AdminOrdersModalProps> = ({
   const [isSendingEmailNotification, setIsSendingEmailNotification] = useState<boolean>(false);
   const [isCopiedNotifyText, setIsCopiedNotifyText] = useState<boolean>(false);
   const [notifyValidationError, setNotifyValidationError] = useState<string>('');
+
+  // Helper to resolve live stock count for any tyre reference inside orders/cart
+  const getLiveTyreStock = (tyreObj: any): number => {
+    if (!tyreObj) return 0;
+    const liveMatch = (tyres || []).find(t => t.id === tyreObj.id || (t.brand === tyreObj.brand && t.size === tyreObj.size && t.modelName === tyreObj.modelName));
+    return liveMatch ? (liveMatch.stockCount ?? 0) : (tyreObj.stockCount ?? 0);
+  };
+
+  const getLiveTyreId = (tyreObj: any): string | null => {
+    if (!tyreObj) return null;
+    const liveMatch = (tyres || []).find(t => t.id === tyreObj.id || (t.brand === tyreObj.brand && t.size === tyreObj.size && t.modelName === tyreObj.modelName));
+    return liveMatch ? liveMatch.id : (tyreObj.id || null);
+  };
+
+  const lowStockUnder3Count = useMemo(() => {
+    return (tyres || []).filter(t => (t.stockCount ?? 0) < 3).length;
+  }, [tyres]);
+
+  const lowStockUnder4Count = useMemo(() => {
+    return (tyres || []).filter(t => (t.stockCount ?? 0) < 4).length;
+  }, [tyres]);
 
   // Auto-save POS Counter & Order Form to localStorage
   useEffect(() => {
@@ -851,7 +876,7 @@ COMPLIMENTARY WORKSHOP SERVICES INCLUDED:
 ✓ New valve stem inspection and pressure calibration
 ✓ Complimentary 500km wheel lug nut torque re-check
 
-Please drive into our service bay in Maranatha Square, Pichelin at your earliest convenience during workshop hours (Mon-Sat: 7:30 AM - 5:30 PM).
+Please drive into our service bay in Maranatha Square, Pichelin at your earliest convenience during workshop hours (Mon-Sat: 8:00 AM - 5:30 PM).
 
 Need directions across the mountain route or roadside support?
 Call or WhatsApp our team at +1 (767) 616-0155.
@@ -2135,6 +2160,19 @@ Thank you for choosing Max Executive Tires!`;
               <span>Add Order</span>
             </button>
 
+            {/* Quick Daily Manifest (A4 Shop Floor Generator) Button */}
+            <button
+              id="admin-header-daily-manifest-btn"
+              data-testid="admin-header-daily-manifest-btn"
+              type="button"
+              onClick={() => setIsDailyManifestOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-black text-white bg-blue-700 hover:bg-blue-600 px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+              title="Open Daily Shop Floor Manifest Generator (Printable A4 Summary of Pending Orders, Tyre Count & Services)"
+            >
+              <Printer className="w-4 h-4 text-blue-200" />
+              <span>Daily Manifest ({pendingCount})</span>
+            </button>
+
             {/* Quick Barcode Scanner Button */}
             <button
               id="admin-header-scanner-btn"
@@ -2145,6 +2183,19 @@ Thank you for choosing Max Executive Tires!`;
             >
               <Camera className="w-4 h-4" />
               <span>Scan Barcode</span>
+            </button>
+
+            {/* Quick QR Code Stock Rack Label Utility Button */}
+            <button
+              id="admin-header-qr-labels-btn"
+              data-testid="admin-header-qr-labels-btn"
+              type="button"
+              onClick={() => setActiveModalTab('qr-labels')}
+              className="inline-flex items-center gap-1.5 text-xs font-black text-white bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 rounded-xl shadow-xs transition cursor-pointer active:scale-95"
+              title="Open QR Code Stock Rack Label & Custom Sticker Generator Utility"
+            >
+              <QrCode className="w-4 h-4" />
+              <span>QR Rack Stickers</span>
             </button>
 
             {/* Direct Export to CSV Button for Accounting */}
@@ -2218,6 +2269,22 @@ Thank you for choosing Max Executive Tires!`;
                   <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 mt-2">
                     Export & System
                   </div>
+                  <button
+                    id="menu-open-daily-manifest-btn"
+                    onClick={() => { setIsDailyManifestOpen(true); setIsAdminActionsMenuOpen(false); }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-blue-50 text-blue-900 font-bold flex items-center gap-2 transition"
+                  >
+                    <Printer className="w-4 h-4 text-blue-600" />
+                    <span>Daily Shop Floor Manifest (A4)</span>
+                  </button>
+                  <button
+                    id="menu-open-qr-rack-utility-btn"
+                    onClick={() => { setActiveModalTab('qr-labels'); setIsAdminActionsMenuOpen(false); }}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-indigo-50 text-indigo-900 font-bold flex items-center gap-2 transition"
+                  >
+                    <QrCode className="w-4 h-4 text-indigo-600" />
+                    <span>QR Rack Label & Sticker Utility</span>
+                  </button>
                   <button
                     id="menu-download-inventory-csv-btn"
                     data-testid="menu-download-inventory-csv-btn"
@@ -2329,7 +2396,23 @@ Thank you for choosing Max Executive Tires!`;
             <span>Customer Orders ({orders.length})</span>
           </button>
 
-          {/* Performance Summary Tab */}
+          {/* Daily Shop Floor Manifest (A4 Generator) Tab */}
+          <button
+            id="admin-tab-daily-manifest"
+            data-testid="admin-tab-daily-manifest"
+            onClick={() => setActiveModalTab('daily-manifest')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+              activeModalTab === 'daily-manifest'
+                ? 'bg-blue-700 text-white shadow-sm ring-1 ring-blue-400'
+                : 'bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200'
+            }`}
+            title="Compile all pending orders into a formatted, printable A4 summary list with total tyre count and total services requested"
+          >
+            <Printer className="w-4 h-4 text-blue-500" />
+            <span>Daily Manifest ({pendingCount} Pending)</span>
+          </button>
+
+          {/* Performance Dashboard Tab */}
           <button
             id="admin-tab-performance"
             data-testid="admin-tab-performance"
@@ -2340,8 +2423,24 @@ Thank you for choosing Max Executive Tires!`;
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
-            <span>Performance Summary</span>
+            <BarChart3 className="w-4 h-4 text-emerald-400" />
+            <span>Performance Dashboard</span>
+          </button>
+
+          {/* 30-Day Revenue Trends & Tyre Inventory Sales Volume Tab */}
+          <button
+            id="admin-tab-revenue-volume-30d"
+            data-testid="admin-tab-revenue-volume-30d"
+            onClick={() => setActiveModalTab('revenue-volume-30d')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+              activeModalTab === 'revenue-volume-30d'
+                ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-400'
+                : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 border border-emerald-200'
+            }`}
+            title="Visualize daily revenue trends and total tyre inventory sales volume over the last 30 days"
+          >
+            <TrendingUp className="w-4 h-4 text-emerald-500" />
+            <span>Revenue &amp; Tyre Volume (30d)</span>
           </button>
 
           {/* Order History Tab */}
@@ -2384,6 +2483,16 @@ Thank you for choosing Max Executive Tires!`;
           >
             <Package className="w-4 h-4" />
             <span>Tyre Inventory ({tyres.length})</span>
+            {lowStockUnder4Count > 0 && (
+              <span
+                data-testid="nav-inventory-low-stock-badge"
+                className="inline-flex items-center gap-1 bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-2 py-0.5 rounded-full shadow-2xs animate-pulse"
+                title={`${lowStockUnder4Count} tyres have a stock count lower than 4 (reorder threshold)`}
+              >
+                <AlertCircle className="w-3 h-3 text-slate-950" />
+                <span>{lowStockUnder4Count} &lt; 4 (Reorder)</span>
+              </span>
+            )}
           </button>
 
           {/* Sales Trends & Customer Size Demand Analytics Tab */}
@@ -2457,6 +2566,22 @@ Thank you for choosing Max Executive Tires!`;
           >
             <Barcode className="w-4 h-4 text-blue-500" />
             <span>Barcode Labels</span>
+          </button>
+
+          {/* QR Code Stock Rack Label & Sticker Generator Utility Tab */}
+          <button
+            id="admin-tab-qr-labels"
+            data-testid="admin-tab-qr-labels"
+            onClick={() => setActiveModalTab('qr-labels')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+              activeModalTab === 'qr-labels'
+                ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-400'
+                : 'bg-indigo-50 text-indigo-900 hover:bg-indigo-100 border border-indigo-200'
+            }`}
+            title="Create downloadable QR code labels and custom stock rack stickers for each tyre SKU"
+          >
+            <QrCode className="w-4 h-4 text-indigo-500" />
+            <span>QR Rack Labels ({tyres.length} SKUs)</span>
           </button>
 
           <button
@@ -2686,7 +2811,21 @@ Thank you for choosing Max Executive Tires!`;
         )}
 
         {/* TAB CONTENT */}
-        {activeModalTab === 'customers' ? (
+        {activeModalTab === 'daily-manifest' ? (
+          <div className="flex-1 overflow-y-auto py-2">
+            <DailyManifestModal
+              isOpen={true}
+              inline={true}
+              onClose={() => setActiveModalTab('orders')}
+              orders={orders}
+              servicePrices={servicePrices}
+              onOpenServiceSchedule={() => setIsDailyServiceScheduleOpen(true)}
+              onUpdateOrderStatus={(id, status) =>
+                onUpdateOrder(id, { dispatchStatus: status === 'Completed' ? 'Dispatched' : status })
+              }
+            />
+          </div>
+        ) : activeModalTab === 'customers' ? (
           <div className="flex-1 overflow-y-auto py-2">
             <AdminCustomerDirectoryView
               orders={orders}
@@ -2739,6 +2878,14 @@ Thank you for choosing Max Executive Tires!`;
               onClose={() => setActiveModalTab('inventory')}
               tyres={tyres}
               onOpenScanner={() => setActiveModalTab('scanner')}
+            />
+          </div>
+        ) : activeModalTab === 'qr-labels' ? (
+          <div className="flex-1 overflow-y-auto py-2">
+            <AdminQrRackLabelUtility
+              tyres={tyres}
+              onClose={() => setActiveModalTab('inventory')}
+              onOpenQrScanner={() => setActiveModalTab('inventory')}
             />
           </div>
         ) : activeModalTab === 'trends' ? (
@@ -2799,12 +2946,20 @@ Thank you for choosing Max Executive Tires!`;
           </div>
         ) : activeModalTab === 'performance' ? (
           <div className="flex-1 overflow-y-auto py-2">
-            <AdminPerformanceSummaryView 
+            <AdminPerformanceDashboard 
               orders={orders} 
               tyres={tyres}
-              onOpenOrder={(order) => setActiveModalTab('orders')}
-              onNotifyOrder={(order) => handleOpenNotifyCustomerModal(order)}
+              servicePrices={servicePrices}
+              onOpenInventory={() => setActiveModalTab('inventory')}
+              onOpenOrder={(order) => {
+                setActiveOrdersSearch(order.reservationCode);
+                setActiveModalTab('orders');
+              }}
             />
+          </div>
+        ) : activeModalTab === 'revenue-volume-30d' ? (
+          <div className="flex-1 overflow-y-auto py-2">
+            <AdminRevenueAndVolumeChart orders={orders} tyres={tyres} />
           </div>
         ) : activeModalTab === 'monthly-revenue' ? (
           <div className="flex-1 overflow-y-auto py-2">
@@ -3024,27 +3179,67 @@ Thank you for choosing Max Executive Tires!`;
                         const matchesCat = posCategory === 'ALL' || t.category === posCategory;
                         return matchesSearch && matchesCat;
                       })
-                      .map(tyre => (
-                        <div key={tyre.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5 shadow-xs hover:border-[#0984E3] transition flex flex-col justify-between">
-                          <div>
-                            <div className="flex items-start justify-between gap-2">
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${tyre.condition === 'new' ? 'bg-blue-100 text-[#0984E3]' : 'bg-amber-100 text-amber-800'}`}>
-                                {tyre.condition.toUpperCase()} &bull; {tyre.brand}
-                              </span>
-                              <span className="text-xs font-extrabold text-emerald-700">EC$ {tyre.priceXCD}</span>
-                            </div>
-                            <h5 className="text-xs font-bold text-slate-900 mt-1">{tyre.modelName}</h5>
-                            <p className="text-[11px] text-slate-500 font-mono">Size: {tyre.size} &bull; Stock: {tyre.stockCount}</p>
-                          </div>
-                          <button
-                            onClick={() => handleAddTyreToPos(tyre)}
-                            className="w-full bg-[#0984E3] hover:bg-[#0770c2] text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-xs"
+                      .map(tyre => {
+                        const isLowUnder3 = (tyre.stockCount ?? 0) < 3;
+                        const isOut = (tyre.stockCount ?? 0) <= 0;
+                        return (
+                          <div
+                            key={tyre.id}
+                            className={`bg-white border rounded-2xl p-3.5 space-y-2.5 shadow-xs transition flex flex-col justify-between ${
+                              isOut
+                                ? 'border-rose-300 bg-rose-50/20 hover:border-rose-400'
+                                : isLowUnder3
+                                ? 'border-amber-300 bg-amber-50/20 hover:border-amber-400'
+                                : 'border-slate-200 hover:border-[#0984E3]'
+                            }`}
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Add to POS Order</span>
-                          </button>
-                        </div>
-                      ))}
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${tyre.condition === 'new' ? 'bg-blue-100 text-[#0984E3]' : 'bg-amber-100 text-amber-800'}`}>
+                                  {tyre.condition.toUpperCase()} &bull; {tyre.brand}
+                                </span>
+                                <span className="text-xs font-extrabold text-emerald-700">EC$ {tyre.priceXCD}</span>
+                              </div>
+                              <h5 className="text-xs font-bold text-slate-900 mt-1">{tyre.modelName}</h5>
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 mt-1">
+                                <p className="text-[11px] text-slate-500 font-mono">Size: {tyre.size} &bull; Stock: {tyre.stockCount}</p>
+                                {isLowUnder3 && (
+                                  <span
+                                    data-testid={`pos-low-stock-warning-${tyre.id}`}
+                                    className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full border shadow-2xs ${
+                                      isOut
+                                        ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                        : 'bg-amber-100 text-amber-900 border-amber-400 animate-pulse'
+                                    }`}
+                                  >
+                                    <AlertCircle className="w-3 h-3 shrink-0" />
+                                    <span>{isOut ? 'Out of Stock (0 < 3)' : `Low Stock: ${tyre.stockCount} left (< 3)`}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleAddTyreToPos(tyre)}
+                                className="flex-1 bg-[#0984E3] hover:bg-[#0770c2] text-white font-bold py-2 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>Add to POS Order</span>
+                              </button>
+                              {isLowUnder3 && onUpdateTyreStock && (
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateTyreStock(tyre.id, (tyre.stockCount ?? 0) + 4)}
+                                  className="px-2.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black rounded-xl text-[11px] transition shadow-xs cursor-pointer shrink-0"
+                                  title={`Quick-update stock: Add +4 units to ${tyre.brand} ${tyre.size}`}
+                                >
+                                  +4 Stock
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
 
@@ -3648,14 +3843,46 @@ Thank you for choosing Max Executive Tires!`;
                         )}
 
                         {/* Items */}
-                        <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs space-y-1">
+                        <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs space-y-1.5">
                           <span className="font-bold text-[10px] text-slate-400 uppercase tracking-wider block">Items & Services:</span>
-                          {(order.items || []).map((item, i) => (
-                            <div key={i} className="flex justify-between items-center text-slate-800">
-                              <span>{item.quantity || 1}x {item.tyre?.brand || 'Tyre'} {item.tyre?.modelName || ''} ({item.tyre?.size || ''}) [{item.tyre?.condition || 'Used'}]</span>
-                              <span className="font-semibold">EC$ {((item.tyre?.priceXCD || 0) + (item.includeMounting ? 20 : 0) + (item.includeNewValves ? 15 : 0)) * (item.quantity || 1)}</span>
-                            </div>
-                          ))}
+                          {(order.items || []).map((item, i) => {
+                            const liveStock = getLiveTyreStock(item.tyre);
+                            const liveTyreId = getLiveTyreId(item.tyre);
+                            const isLowUnder3 = liveStock < 3;
+                            return (
+                              <div key={i} className="flex flex-wrap justify-between items-center gap-2 text-slate-800">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span>{item.quantity || 1}x {item.tyre?.brand || 'Tyre'} {item.tyre?.modelName || ''} ({item.tyre?.size || ''}) [{item.tyre?.condition || 'Used'}]</span>
+                                  {isLowUnder3 && (
+                                    <span
+                                      data-testid={`history-item-low-stock-badge-${liveTyreId || i}`}
+                                      className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full border shadow-2xs ${
+                                        liveStock <= 0
+                                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                          : 'bg-amber-100 text-amber-900 border-amber-400'
+                                      }`}
+                                      title={`Low stock warning: ${liveStock} units remaining (< 3 threshold)`}
+                                    >
+                                      <AlertCircle className="w-3 h-3 shrink-0" />
+                                      <span>{liveStock <= 0 ? 'Out of Stock (0 < 3)' : `Low Stock Warning (${liveStock} left < 3)`}</span>
+                                    </span>
+                                  )}
+                                  {isLowUnder3 && onUpdateTyreStock && liveTyreId && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onUpdateTyreStock(liveTyreId, liveStock + 4)}
+                                      className="inline-flex items-center gap-0.5 text-[10px] font-black bg-amber-500 hover:bg-amber-600 text-slate-950 px-2 py-0.5 rounded-md shadow-2xs transition cursor-pointer"
+                                      title="Quick-update stock (+4 units)"
+                                    >
+                                      <Plus className="w-2.5 h-2.5" />
+                                      <span>Quick Restock +4</span>
+                                    </button>
+                                  )}
+                                </div>
+                                <span className="font-semibold">EC$ {((item.tyre?.priceXCD || 0) + (item.includeMounting ? 20 : 0) + (item.includeNewValves ? 15 : 0)) * (item.quantity || 1)}</span>
+                              </div>
+                            );
+                          })}
                         </div>
 
                         {order.priceAdjustments && order.priceAdjustments.length > 0 && (
@@ -4535,6 +4762,20 @@ Thank you for choosing Max Executive Tires!`;
                           <span>Email/SMS Notification</span>
                           <span className="text-[9px] bg-blue-900/80 text-blue-100 px-1.5 py-0.2 rounded-sm font-extrabold uppercase">Ready for Fitting</span>
                         </button>
+
+                        {/* Order-level Low Stock Warning Badge if any item in this order has stockCount < 3 */}
+                        {(order.items || []).some(item => getLiveTyreStock(item.tyre) < 3) && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveModalTab('inventory')}
+                            data-testid={`order-header-low-stock-warning-${order.id}`}
+                            className="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 shadow-2xs transition cursor-pointer animate-pulse"
+                            title="One or more tyres in this order have a workshop stock count lower than 3. Click to open Inventory Management."
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                            <span>⚠️ Low Stock Tyre (&lt; 3)</span>
+                          </button>
+                        )}
                       </div>
 
                       <span className="text-[11px] text-slate-400 font-medium">{order.timestamp}</span>
@@ -4639,18 +4880,58 @@ Thank you for choosing Max Executive Tires!`;
                     {/* Items Summary */}
                     <div className="bg-white rounded-xl p-3.5 border border-slate-200 text-xs space-y-2">
                       <span className="font-bold text-[10px] text-slate-400 uppercase tracking-wider block">Ordered Items & Services:</span>
-                      {(order.items || []).map((item, idx) => (
-                        <div key={idx} className="flex justify-between items-center text-slate-800 border-b border-slate-100 pb-1.5 last:border-0 last:pb-0">
-                          <span>
-                            <strong>{item.quantity || 1}x</strong> {item.tyre?.brand || 'Tyre'} {item.tyre?.modelName || ''} ({item.tyre?.size || ''}) [{item.tyre?.condition || 'Used'}]
-                            {item.includeMounting && <span className="text-[10px] text-blue-600 ml-1.5 bg-blue-50 px-1.5 py-0.5 rounded">Mounting</span>}
-                            {item.includeNewValves && <span className="text-[10px] text-blue-600 ml-1.5 bg-blue-50 px-1.5 py-0.5 rounded">Valves</span>}
-                          </span>
-                          <span className="font-semibold text-slate-900">
-                            EC$ {((item.tyre?.priceXCD || 0) + (item.includeMounting ? 20 : 0) + (item.includeNewValves ? 15 : 0)) * (item.quantity || 1)}
-                          </span>
-                        </div>
-                      ))}
+                      {(order.items || []).map((item, idx) => {
+                        const liveStock = getLiveTyreStock(item.tyre);
+                        const liveTyreId = getLiveTyreId(item.tyre);
+                        const isLowUnder3 = liveStock < 3;
+                        return (
+                          <div key={idx} className="flex flex-wrap justify-between items-center gap-2 text-slate-800 border-b border-slate-100 pb-1.5 last:border-0 last:pb-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>
+                                <strong>{item.quantity || 1}x</strong> {item.tyre?.brand || 'Tyre'} {item.tyre?.modelName || ''} ({item.tyre?.size || ''}) [{item.tyre?.condition || 'Used'}]
+                                {item.includeMounting && <span className="text-[10px] text-blue-600 ml-1.5 bg-blue-50 px-1.5 py-0.5 rounded">Mounting</span>}
+                                {item.includeNewValves && <span className="text-[10px] text-blue-600 ml-1.5 bg-blue-50 px-1.5 py-0.5 rounded">Valves</span>}
+                              </span>
+                              {isLowUnder3 ? (
+                                <span
+                                  data-testid={`active-order-item-low-stock-badge-${liveTyreId || idx}`}
+                                  className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full border shadow-2xs ${
+                                    liveStock <= 0
+                                      ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                      : 'bg-amber-100 text-amber-950 border-amber-400 animate-pulse'
+                                  }`}
+                                  title={`Warning: Workshop stock for ${item.tyre?.brand || 'this tyre'} (${item.tyre?.size || ''}) is lower than 3 units (${liveStock} remaining)`}
+                                >
+                                  <AlertCircle className="w-3 h-3 shrink-0 text-amber-700" />
+                                  <span>
+                                    {liveStock <= 0
+                                      ? 'Out of Stock Warning (0 < 3)'
+                                      : `Low Stock Warning: ${liveStock} left (< 3)`}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                  {liveStock} in stock
+                                </span>
+                              )}
+                              {isLowUnder3 && onUpdateTyreStock && liveTyreId && (
+                                <button
+                                  type="button"
+                                  onClick={() => onUpdateTyreStock(liveTyreId, liveStock + 4)}
+                                  className="inline-flex items-center gap-1 text-[10px] font-black bg-amber-500 hover:bg-amber-600 text-slate-950 px-2 py-0.5 rounded-md shadow-2xs transition cursor-pointer active:scale-95"
+                                  title={`Quick-update stock: Add +4 units to ${item.tyre?.brand} ${item.tyre?.size}`}
+                                >
+                                  <Plus className="w-2.5 h-2.5" />
+                                  <span>Quick Restock (+4)</span>
+                                </button>
+                              )}
+                            </div>
+                            <span className="font-semibold text-slate-900">
+                              EC$ {((item.tyre?.priceXCD || 0) + (item.includeMounting ? 20 : 0) + (item.includeNewValves ? 15 : 0)) * (item.quantity || 1)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Dispatch Details if Scheduled */}
@@ -5400,7 +5681,7 @@ Thank you for choosing Max Executive Tires!`;
               </div>
               <div className="w-full text-slate-500 text-[10px] flex items-center gap-1 pt-1 border-t border-slate-200/60">
                 <MapPin className="w-3 h-3 text-[#0984E3]" />
-                <span>Fitment Bay: Maranatha Square, Pichelin, Dominica &bull; Mon-Sat 7:30 AM - 5:30 PM</span>
+                <span>Fitment Bay: Maranatha Square, Pichelin, Dominica &bull; Mon-Sat 8:00 AM - 5:30 PM</span>
               </div>
             </div>
 
@@ -5759,6 +6040,9 @@ Thank you for choosing Max Executive Tires!`;
           setIsDailyManifestOpen(false);
           setIsDailyServiceScheduleOpen(true);
         }}
+        onUpdateOrderStatus={(id, status) =>
+          onUpdateOrder(id, { dispatchStatus: status === 'Completed' ? 'Dispatched' : status })
+        }
       />
 
       {/* Daily Service Schedule Report Modal (Ready for Fitting) */}

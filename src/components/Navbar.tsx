@@ -63,7 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Open Today: 7:30 AM – 6:00 PM
+              Open Today: 8:00 AM – 6:00 PM
             </span>
             <span className="hidden md:inline text-slate-700">|</span>
             <span className="hidden md:inline-flex items-center gap-1 text-slate-300">
@@ -94,7 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center justify-between h-16 sm:h-18">
           {/* Logo & Brand Identity */}
           <div 
-            onClick={() => handleNavClick('inventory')}
+            onClick={() => handleNavClick('home')}
             className="cursor-pointer py-1"
           >
             <BrandLogo variant="navbar" showTagline={true} />

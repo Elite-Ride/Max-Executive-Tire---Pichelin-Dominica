@@ -34,6 +34,11 @@ interface TireCatalogProps {
   onSelectRim?: (rim: string) => void;
   onSelectTyre: (tyre: Tyre) => void;
   onAddToCart: (tyre: Tyre) => void;
+  showInventoryGrid?: boolean;
+  onOpenInventory?: () => void;
+  onBackToHome?: () => void;
+  activeCategory?: string;
+  onClearCategory?: () => void;
 }
 
 interface SizeSuggestion {
@@ -79,6 +84,11 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
   onSelectRim,
   onSelectTyre,
   onAddToCart,
+  showInventoryGrid = true,
+  onOpenInventory,
+  onBackToHome,
+  activeCategory,
+  onClearCategory,
 }) => {
   const [internalSearch, setInternalSearch] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -263,6 +273,9 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
     } else if (item.type === 'vehicle') {
       handleUpdateSearch(item.targetSize);
     }
+    if (!showInventoryGrid && onOpenInventory) {
+      onOpenInventory();
+    }
     setIsDropdownOpen(false);
     setHighlightedIndex(-1);
     if (searchInputRef.current) {
@@ -380,6 +393,41 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
             Showing {displayedTyres.length} matching {displayedTyres.length === 1 ? 'tyre' : 'tyres'} ready for same-day workshop fitting or roadside delivery
           </p>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeCategory && activeCategory !== 'All Categories' && onClearCategory && (
+            <button
+              type="button"
+              id="clear-category-filter-btn"
+              onClick={onClearCategory}
+              className="inline-flex items-center gap-1.5 bg-blue-950 hover:bg-blue-900 text-blue-200 text-xs font-semibold px-3 py-2 rounded-xl border border-blue-700/60 transition cursor-pointer"
+            >
+              <span>Category: {activeCategory}</span>
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {!showInventoryGrid && onOpenInventory ? (
+            <button
+              type="button"
+              id="open-tyre-inventory-btn"
+              onClick={onOpenInventory}
+              className="inline-flex items-center gap-2 bg-[#0984E3] hover:bg-[#0873c4] text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-md transition cursor-pointer active:scale-95"
+            >
+              <span>View Tyre Inventory ({displayedTyres.length})</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          ) : showInventoryGrid && onBackToHome ? (
+            <button
+              type="button"
+              id="back-from-tyre-inventory-btn"
+              onClick={onBackToHome}
+              className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3.5 py-2 rounded-xl border border-slate-700 transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Close Inventory View</span>
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* REFACTORED SEARCH BAR WITH AUTO-SUGGEST DROPDOWN */}
@@ -400,7 +448,11 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
               type="text"
               value={currentSearch}
               onChange={(e) => {
-                handleUpdateSearch(e.target.value);
+                const val = e.target.value;
+                handleUpdateSearch(val);
+                if (val.trim() && !showInventoryGrid && onOpenInventory) {
+                  onOpenInventory();
+                }
                 setIsDropdownOpen(true);
                 setHighlightedIndex(-1);
               }}
@@ -599,6 +651,9 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
                     if (onSelectRim) {
                       onSelectRim(isSelected ? '' : profile.value);
                     }
+                    if (!showInventoryGrid && onOpenInventory) {
+                      onOpenInventory();
+                    }
                   }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 ${
                     isSelected
@@ -636,6 +691,9 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
                     handleUpdateSearch('');
                   } else {
                     handleUpdateSearch(pill.label);
+                    if (!showInventoryGrid && onOpenInventory) {
+                      onOpenInventory();
+                    }
                   }
                 }}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
@@ -654,8 +712,8 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
         </div>
       </div>
 
-      {/* No Tyres Match State */}
-      {displayedTyres.length === 0 ? (
+      {/* Tyre Inventory Grid (only rendered inside Tyre Inventory view) */}
+      {showInventoryGrid && (displayedTyres.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-4 shadow-xs">
           <div className="w-16 h-16 bg-blue-50 text-[#0984E3] rounded-full flex items-center justify-center mx-auto">
             <Gauge className="w-8 h-8" />
@@ -718,15 +776,20 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
                       </span>
                     )}
 
-                    {tyre.stockCount < 5 && (
-                      <span className={`text-white text-[11px] font-extrabold px-2.5 py-1 rounded-md shadow-md flex items-center gap-1 ${
-                        tyre.stockCount <= 0 
-                          ? 'bg-slate-800 border border-slate-600' 
-                          : tyre.stockCount <= 2 
-                          ? 'bg-red-600 animate-pulse' 
-                          : 'bg-amber-600'
-                      }`}>
-                        ⚠️ Low Stock: Only {tyre.stockCount} left!
+                    {tyre.stockCount < 4 && (
+                      <span
+                        data-testid={`catalog-low-stock-badge-${tyre.id}`}
+                        className={`text-white text-[11px] font-extrabold px-2.5 py-1 rounded-md shadow-md flex items-center gap-1 ${
+                          tyre.stockCount <= 0 
+                            ? 'bg-red-700 border border-red-500' 
+                            : tyre.stockCount <= 2 
+                            ? 'bg-red-600 animate-pulse' 
+                            : 'bg-amber-600'
+                        }`}
+                      >
+                        {tyre.stockCount <= 0
+                          ? '⚠️ Out of Stock — Reorder Pending'
+                          : `⚠️ Low Stock (< 4): Only ${tyre.stockCount} left!`}
                       </span>
                     )}
                   </div>
@@ -801,9 +864,19 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
                           {formatPrice(tyre.priceXCD)}
                         </span>
                       </div>
-                      <span className="text-xs text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded">
-                        In Stock
-                      </span>
+                      {tyre.stockCount <= 0 ? (
+                        <span className="text-xs text-red-700 font-extrabold bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                          Out of Stock (Reorder)
+                        </span>
+                      ) : tyre.stockCount < 4 ? (
+                        <span className="text-xs text-amber-900 font-extrabold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+                          ⚠️ Low Stock: {tyre.stockCount} left
+                        </span>
+                      ) : (
+                        <span className="text-xs text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded">
+                          In Stock ({tyre.stockCount})
+                        </span>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -836,7 +909,7 @@ export const TireCatalog: React.FC<TireCatalogProps> = ({
             );
           })}
         </div>
-      )}
+      ))}
     </div>
   );
 };

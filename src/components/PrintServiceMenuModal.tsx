@@ -156,7 +156,7 @@ export const PrintServiceMenuModal: React.FC<PrintServiceMenuModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
             <div>
               <strong className="block text-slate-900 font-bold">Workshop Bays:</strong>
-              <span className="text-slate-600">Mon – Sat: 7:30 AM – 6:00 PM</span>
+              <span className="text-slate-600">Mon – Sat: 8:00 AM – 6:00 PM</span>
             </div>
             <div>
               <strong className="block text-slate-900 font-bold">Roadside Mobile Rescue:</strong>

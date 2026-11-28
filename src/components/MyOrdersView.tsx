@@ -97,7 +97,7 @@ export function getReservationStatusInfo(statusRaw?: string): StatusVisualConfig
       stepIndex: 3,
       headline: 'Fast-Lane Bay Ready at Maranatha Square',
       description: 'Your tyres are inspected, balanced, and staged on our priority fitment rack in Pichelin.',
-      actionGuidance: 'Drive into Maranatha Square Workshop (Mon-Sat 7:30 AM – 6:00 PM). Fast-Lane Bay is ready for your arrival!'
+      actionGuidance: 'Drive into Maranatha Square Workshop (Mon-Sat 8:00 AM – 6:00 PM). Fast-Lane Bay is ready for your arrival!'
     };
   }
 

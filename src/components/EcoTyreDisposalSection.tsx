@@ -477,7 +477,7 @@ export const EcoTyreDisposalSection: React.FC<EcoTyreDisposalSectionProps> = ({
                 Maranatha Square, Main Highway, Pichelin. Directly accessible from South Link Road with wide turning bays for trailers and trucks.
               </p>
               <div className="text-[11px] text-slate-500 font-medium pt-1">
-                Mon – Sat: 7:30 AM – 6:00 PM
+                Mon – Sat: 8:00 AM – 6:00 PM
               </div>
             </div>
 

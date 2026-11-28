@@ -38,12 +38,12 @@ export const TYRE_SERVICES: TyreService[] = [
 ];
 
 export const WORKSHOP_HOURS = [
-  { day: 'Monday', hours: '7:30 AM – 6:00 PM', status: 'Open' },
-  { day: 'Tuesday', hours: '7:30 AM – 6:00 PM', status: 'Open' },
-  { day: 'Wednesday', hours: '7:30 AM – 6:00 PM', status: 'Open' },
-  { day: 'Thursday', hours: '7:30 AM – 6:00 PM', status: 'Open' },
-  { day: 'Friday', hours: '7:30 AM – 6:00 PM', status: 'Open' },
-  { day: 'Saturday', hours: '7:30 AM – 5:30 PM', status: 'Open' },
+  { day: 'Monday', hours: '8:00 AM – 6:00 PM', status: 'Open' },
+  { day: 'Tuesday', hours: '8:00 AM – 6:00 PM', status: 'Open' },
+  { day: 'Wednesday', hours: '8:00 AM – 6:00 PM', status: 'Open' },
+  { day: 'Thursday', hours: '8:00 AM – 6:00 PM', status: 'Open' },
+  { day: 'Friday', hours: '8:00 AM – 6:00 PM', status: 'Open' },
+  { day: 'Saturday', hours: '8:00 AM – 5:30 PM', status: 'Open' },
   { day: 'Sunday', hours: 'Emergency Roadside On-Call', status: 'On-Call' },
 ];
 

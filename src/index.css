@@ -331,18 +331,25 @@
   }
 
   /* Daily Shop Floor Manifest A4 Print Layout */
-  #daily-manifest-preview-modal {
+  #daily-manifest-preview-modal,
+  #daily-manifest-modal-backdrop,
+  #daily-manifest-generator-container {
     position: static !important;
     background: transparent !important;
     padding: 0 !important;
     margin: 0 !important;
     display: block !important;
     width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: none !important;
     overflow: visible !important;
   }
 
-  #daily-manifest-preview-modal > div {
+  #daily-manifest-preview-modal > div,
+  #daily-manifest-modal-backdrop > div {
     max-height: none !important;
     box-shadow: none !important;
     border: none !important;
@@ -352,7 +359,9 @@
   }
 
   #daily-manifest-preview-modal .overflow-auto,
-  #daily-manifest-preview-modal .overflow-y-auto {
+  #daily-manifest-preview-modal .overflow-y-auto,
+  #daily-manifest-generator-container .overflow-y-auto,
+  #daily-manifest-generator-container .overflow-x-auto {
     overflow: visible !important;
     padding: 0 !important;
     background: transparent !important;
