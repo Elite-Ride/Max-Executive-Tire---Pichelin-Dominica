@@ -25,6 +25,7 @@ import {
 import { CartItem } from '../types';
 import { SHOP_LOCATION_INFO } from '../data/servicesData';
 import { StripePaymentModal } from './StripePaymentModal';
+import { PayPalPaymentModal } from './PayPalPaymentModal';
 import { ReceiptPrintModal } from './ReceiptPrintModal';
 import { AdminOrder } from './AdminOrdersModal';
 import { MyOrdersView } from './MyOrdersView';
@@ -49,7 +50,7 @@ interface CartDrawerProps {
     preferredDate: string;
     items: CartItem[];
     totalXCD: number;
-    paymentMethod: 'Stripe Online' | 'Pay at Shop / WhatsApp';
+    paymentMethod: 'Stripe Online' | 'PayPal Online' | 'Pay at Shop / WhatsApp';
   }) => void;
   onNavigateToOrders?: () => void;
   onUpdateOrderStatus?: (orderId: string, status: 'Pending' | 'Ready for Fitting' | 'Completed') => void;
@@ -79,6 +80,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [reservationCode, setReservationCode] = useState('');
   const [isStripeModalOpen, setIsStripeModalOpen] = useState(false);
+  const [isPayPalModalOpen, setIsPayPalModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const [emailSending, setEmailSending] = useState(false);
@@ -248,7 +250,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     setIsStripeModalOpen(true);
   };
 
-  const handleStripeSuccess = (paymentId: string) => {
+  const handleStripeSuccess = (_paymentId: string) => {
     const code = 'STRIPE-' + Math.floor(100000 + Math.random() * 900000);
     setReservationCode(code);
     setIsSubmitted(true);
@@ -264,6 +266,36 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         items: [...cartItems],
         totalXCD: totalCartXCD,
         paymentMethod: 'Stripe Online',
+      });
+    }
+  };
+
+  const handlePayPalClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (cartItems.length === 0) return;
+    if (!customerName || !customerPhone) {
+      alert('Please enter your name and phone number before paying with PayPal.');
+      return;
+    }
+    setIsPayPalModalOpen(true);
+  };
+
+  const handlePayPalSuccess = (_paymentId: string) => {
+    const code = 'PAYPAL-' + Math.floor(100000 + Math.random() * 900000);
+    setReservationCode(code);
+    setIsSubmitted(true);
+
+    if (onOrderSubmitted) {
+      onOrderSubmitted({
+        reservationCode: code,
+        customerName,
+        customerPhone,
+        customerEmail,
+        vehicleInfo,
+        preferredDate,
+        items: [...cartItems],
+        totalXCD: totalCartXCD,
+        paymentMethod: 'PayPal Online',
       });
     }
   };
@@ -936,6 +968,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   </button>
 
                   <button
+                    type="button"
+                    id="drawer-paypal-btn"
+                    onClick={handlePayPalClick}
+                    className="w-full bg-[#003087] hover:bg-[#002366] text-white font-bold text-sm py-3 px-4 rounded-lg shadow-md transition transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Pay with PayPal (≈ US$ {(totalCartXCD / 2.70).toFixed(2)})</span>
+                  </button>
+
+                  <button
                     type="submit"
                     id="drawer-confirm-btn"
                     className="w-full bg-[#0984E3] hover:bg-[#0873c4] text-white font-bold text-sm py-3 px-4 rounded-lg shadow-xs transition transform active:scale-95 flex items-center justify-center gap-2"
@@ -962,6 +1004,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           onPaymentSuccess={handleStripeSuccess}
         />
 
+        {/* PayPal Express & Hosted Buttons Modal */}
+        <PayPalPaymentModal
+          isOpen={isPayPalModalOpen}
+          onClose={() => setIsPayPalModalOpen(false)}
+          cartItems={cartItems}
+          totalXCD={totalCartXCD}
+          customerName={customerName}
+          customerPhone={customerPhone}
+          onPaymentSuccess={handlePayPalSuccess}
+        />
+
         {/* Printer-Friendly Receipt Modal */}
         <ReceiptPrintModal
           isOpen={isPrintModalOpen}
@@ -973,8 +1026,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             customerEmail,
             vehicleInfo: vehicleInfo || 'General Fitment',
             preferredDate: preferredDate || 'Fast Lane Priority',
-            paymentMethod: reservationCode.startsWith('STRIPE') ? 'Stripe Online' : 'Pay at Shop / WhatsApp',
-            paymentStatus: reservationCode.startsWith('STRIPE') ? 'Confirmed' : 'Pending',
+            paymentMethod: reservationCode.startsWith('STRIPE')
+              ? 'Stripe Online'
+              : reservationCode.startsWith('PAYPAL')
+                ? 'PayPal Online'
+                : 'Pay at Shop / WhatsApp',
+            paymentStatus: reservationCode.startsWith('STRIPE') || reservationCode.startsWith('PAYPAL') ? 'Confirmed' : 'Pending',
             dispatchStatus: 'Pending Dispatch',
             items: cartItems,
             totalXCD: totalCartXCD,

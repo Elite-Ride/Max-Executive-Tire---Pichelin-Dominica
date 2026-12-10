@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   Phone, 
   MapPin, 
@@ -44,6 +44,15 @@ export const Navbar: React.FC<NavbarProps> = ({
   isAdminLoggedIn = false,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [badgePulseKey, setBadgePulseKey] = useState(0);
+  const prevCartCountRef = useRef<number>(cartCount);
+
+  useEffect(() => {
+    if (cartCount > prevCartCountRef.current) {
+      setBadgePulseKey((prev) => prev + 1);
+    }
+    prevCartCountRef.current = cartCount;
+  }, [cartCount]);
 
   // Top navigation items for customer browsing
   const navItems: { id: string; label: string; icon: React.ComponentType<{ className?: string }> }[] = [];
@@ -136,7 +145,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               <ShoppingBag className="w-4 h-4 text-white" />
               <span>Cart & Reserve</span>
               {cartCount > 0 && (
-                <span className="w-5 h-5 rounded-full bg-white text-emerald-700 text-xs font-black flex items-center justify-center">
+                <span
+                  key={badgePulseKey}
+                  id="cart-counter-badge"
+                  className={`w-5 h-5 rounded-full bg-white text-emerald-700 text-xs font-black flex items-center justify-center tabular-nums ${
+                    badgePulseKey > 0 ? 'animate-cart-badge-pulse' : ''
+                  }`}
+                >
                   {cartCount}
                 </span>
               )}

@@ -647,8 +647,12 @@ export default function App() {
   };
 
   const handleOrderSubmitted = (orderData: Omit<AdminOrder, 'id' | 'timestamp'>) => {
+    const isOnlinePaid =
+      orderData.paymentMethod === 'Stripe Online' ||
+      orderData.paymentMethod === 'PayPal Online';
     const newOrder: AdminOrder = {
       ...orderData,
+      paymentStatus: orderData.paymentStatus || (isOnlinePaid ? 'Confirmed' : 'Pending'),
       id: 'ord-' + Date.now(),
       timestamp: new Date().toLocaleString(),
     };
