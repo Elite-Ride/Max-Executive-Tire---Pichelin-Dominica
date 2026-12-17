@@ -9,7 +9,7 @@ import { GoogleGenAI, HarmCategory, HarmBlockThreshold } from "@google/genai";
 import rateLimit from "express-rate-limit";
 import Stripe from "stripe";
 import { TYRES_DATA } from "./src/data/tyresData";
-import { createAdminRouter } from "./server/adminRoutes";
+import { createAdminRouter, appendCustomerOrder, getServerInventoryPriceXCD } from "./server/adminRoutes";
 
 dotenv.config();
 
@@ -115,13 +115,13 @@ async function startServer() {
     })
   );
 
-  // CORS allowlist for API endpoints (always allows same-origin and explicit allowlist)
+  // CORS allowlist for API endpoints (allows same-host requests and explicit allowlist)
   app.use(
     "/api/",
     cors((req, cb) => {
       const rawOrigin = req.headers["origin"];
       const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.includes(origin)) {
         return cb(null, {
           origin: true,
           methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -149,6 +149,24 @@ async function startServer() {
   // Limit API JSON payloads cleanly (smaller limit on AI routes handled separately if needed)
   app.use(express.json({ limit: "256kb" }));
 
+  // Baseline rate limiter for all API routes
+  const apiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many requests. Please slow down." },
+  });
+  app.use("/api/", apiLimiter);
+
+  const checkoutLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many checkout requests. Please wait a minute." },
+  });
+
   // API Route: Health Check
   app.get("/api/health", (_req, res) => {
     res.json({
@@ -159,7 +177,7 @@ async function startServer() {
     });
   });
 
-  // Admin Portal Backend: Employees, Work Time Clock & Payroll
+  // Admin Portal Backend: Auth, Orders, Employees, Work Time Clock & Payroll
   app.use("/api/admin", createAdminRouter());
 
   // API Route: Tyre Catalog (for offline caching & quick lookup)
@@ -285,34 +303,40 @@ Target Tyre Size: ${rawSize}
     }
   });
 
-  // API Route: Create Stripe Payment Intent
-  app.post("/api/create-payment-intent", async (req, res) => {
+  // API Route: Create Stripe Payment Intent (authoritative server-side pricing)
+  app.post("/api/create-payment-intent", checkoutLimiter, async (req, res) => {
     try {
       const { items, customerName } = req.body;
-      
+
       let totalXCD = 0;
-      if (items && Array.isArray(items)) {
-        items.forEach((item: any) => {
+      if (items && Array.isArray(items) && items.length > 0) {
+        for (const item of items.slice(0, 50)) {
+          const qty = Math.min(50, Math.max(1, Math.floor(Number(item?.quantity) || 1)));
+          const tyreId = typeof item?.tyre?.id === "string" ? item.tyre.id : "";
+          const serverTyrePrice = getServerInventoryPriceXCD(tyreId);
+          if (serverTyrePrice === null) {
+            return res.status(400).json({ error: "Invalid tyre item in checkout request." });
+          }
           let unitServices = 0;
-          if (item.includeMounting) unitServices += 20;
-          if (item.includeNewValves) unitServices += 15;
-          const itemPriceXCD = ((item.tyre?.priceXCD || 100) + unitServices);
-          totalXCD += itemPriceXCD * item.quantity;
-        });
+          if (item?.includeMounting) unitServices += 20;
+          if (item?.includeNewValves) unitServices += 15;
+          if (item?.includeShredding) unitServices += 1;
+          totalXCD += (serverTyrePrice + unitServices) * qty;
+        }
       } else {
-        totalXCD = 100;
+        return res.status(400).json({ error: "At least one valid tyre item is required." });
       }
 
       const amountCents = Math.round(totalXCD * 100);
       const stripe = getStripe();
-      
+
       const paymentIntent = await stripe.paymentIntents.create({
         amount: amountCents > 50 ? amountCents : 5000,
         currency: "xcd",
         metadata: {
           shop: "Max Executive Tires Inc.",
           location: "Maranatha Square, Pichelin, Dominica",
-          customerName: customerName || "Guest Customer",
+          customerName: typeof customerName === "string" ? customerName.slice(0, 100) : "Guest Customer",
         },
       });
 
@@ -321,10 +345,10 @@ Target Tyre Size: ${rawSize}
         amountXCD: (amountCents / 100).toFixed(2),
       });
     } catch (error: any) {
-      console.error("Stripe payment intent error:", error);
+      console.error("Stripe payment intent error:", error?.message || "Payment setup fallback");
       // Fallback response for testing if STRIPE_SECRET_KEY is not yet configured
       res.json({
-        clientSecret: "pi_test_mock_secret_" + Math.random().toString(36).substring(7),
+        clientSecret: "pi_test_mock_secret_" + crypto.randomBytes(8).toString("hex"),
         amountXCD: "100.00",
         isMock: true,
         warning: "STRIPE_SECRET_KEY not set in environment. Using test mode simulation.",
@@ -332,15 +356,32 @@ Target Tyre Size: ${rawSize}
     }
   });
 
-  // API Route: Quote & Booking Receiver
-  app.post("/api/bookings/create", (req, res) => {
-    const booking = req.body;
-    const bookingId = "MET-" + Math.floor(100000 + Math.random() * 900000);
-    res.json({
+  // API Route: Quote & Booking Receiver (write-only customer submission; never exposes other users' records)
+  app.post("/api/bookings/create", checkoutLimiter, (req, res) => {
+    const body = req.body || {};
+    const customerName = typeof body.customerName === "string" ? body.customerName.trim().slice(0, 120) : "";
+    const customerPhone = typeof body.customerPhone === "string" ? body.customerPhone.trim().slice(0, 40) : "";
+    if (!customerName || !customerPhone) {
+      return res.status(400).json({ error: "Customer name and phone are required." });
+    }
+
+    const saved = appendCustomerOrder({
+      reservationCode: typeof body.reservationCode === "string" ? body.reservationCode.slice(0, 32) : undefined,
+      customerName,
+      customerPhone,
+      customerEmail: typeof body.customerEmail === "string" ? body.customerEmail.trim().slice(0, 120) : undefined,
+      vehicleInfo: typeof body.vehicleInfo === "string" ? body.vehicleInfo.trim().slice(0, 120) : "General Fitment",
+      preferredDate: typeof body.preferredDate === "string" ? body.preferredDate.trim().slice(0, 60) : "Immediate Fitment",
+      items: Array.isArray(body.items) ? body.items.slice(0, 50) : [],
+      totalXCD: Number(body.totalXCD) || 0,
+      paymentMethod: typeof body.paymentMethod === "string" ? body.paymentMethod.slice(0, 60) : "Pay at Shop / WhatsApp",
+      paymentStatus: body.paymentStatus === "Confirmed" ? "Confirmed" : "Pending",
+    });
+
+    res.status(201).json({
       success: true,
-      bookingId,
+      bookingId: saved.reservationCode,
       message: `Your booking at Max Executive Tires (Pichelin) has been received. Our team will prepare your tyres at Maranatha Square!`,
-      details: booking,
     });
   });
 

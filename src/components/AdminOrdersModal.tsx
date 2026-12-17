@@ -168,6 +168,8 @@ interface AdminOrdersModalProps {
   onUpdateTyreStock?: (tyreId: string, newStock: number) => void;
   onAddNewTyre?: (newTyre: Tyre) => void;
   volcoraDrawer?: ReturnType<typeof useVolcoraCashDrawer>;
+  adminToken?: string | null;
+  onAuthExpired?: () => void;
 }
 
 export const AdminOrdersModal: React.FC<AdminOrdersModalProps> = ({
@@ -194,6 +196,8 @@ export const AdminOrdersModal: React.FC<AdminOrdersModalProps> = ({
   onUpdateTyreStock,
   onAddNewTyre,
   volcoraDrawer,
+  adminToken,
+  onAuthExpired,
 }) => {
   const [activeModalTab, setActiveModalTab] = useState<'orders' | 'daily-manifest' | 'inventory' | 'payroll' | 'staff' | 'analytics' | 'scanner' | 'barcodes' | 'qr-labels' | 'history' | 'customers' | 'pos' | 'prices' | 'activity' | 'trends' | 'sales' | 'monthly-revenue' | 'performance' | 'revenue-volume-30d' | 'workshop-report' | 'settings' | 'services' | 'myorders' | 'accounting' | 'drawer-log' | 'forecast'>('orders');
   const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = useState(false);
@@ -1032,9 +1036,13 @@ Max Executive Tires Team`;
 
     // 2. Persist to backend API endpoint
     try {
-      await fetch(`/api/admin/orders/${order.id}/notify-email`, {
+      const notifyHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (adminToken) {
+        notifyHeaders['Authorization'] = `Bearer ${adminToken}`;
+      }
+      const res = await fetch(`/api/admin/orders/${order.id}/notify-email`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: notifyHeaders,
         body: JSON.stringify({
           email,
           subject: notifyEmailSubject,
@@ -1042,6 +1050,9 @@ Max Executive Tires Team`;
           status: newStatus,
         }),
       });
+      if (res.status === 401 && onAuthExpired) {
+        onAuthExpired();
+      }
     } catch (err) {
       console.warn('Backend email notify endpoint fallback:', err);
     }
@@ -2853,9 +2864,9 @@ Thank you for choosing Max Executive Tires!`;
         ) : activeModalTab === 'analytics' ? (
           <AdminSalesTrendsView orders={orders} tyres={tyres} />
         ) : activeModalTab === 'payroll' ? (
-          <AdminPayrollView />
+          <AdminPayrollView adminToken={adminToken} onAuthExpired={onAuthExpired} />
         ) : activeModalTab === 'staff' ? (
-          <AdminPayrollView initialSubTab="employees" />
+          <AdminPayrollView initialSubTab="employees" adminToken={adminToken} onAuthExpired={onAuthExpired} />
         ) : activeModalTab === 'scanner' ? (
           <div className="flex-1 overflow-y-auto py-2">
             <BarcodeScannerModal

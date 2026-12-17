@@ -61,7 +61,8 @@ export interface Employee {
   overtimeRateXCD: number;
   status: 'active' | 'on_leave' | 'inactive';
   hireDate: string;
-  pinCode: string;
+  pinCode?: string;
+  hasPin?: boolean;
 }
 
 export interface TimeEntry {
@@ -120,9 +121,15 @@ export interface PayrollRun {
 
 export interface AdminPayrollViewProps {
   initialSubTab?: 'timeclock' | 'payroll' | 'employees';
+  adminToken?: string | null;
+  onAuthExpired?: () => void;
 }
 
-export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTab = 'timeclock' }) => {
+export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({
+  initialSubTab = 'timeclock',
+  adminToken,
+  onAuthExpired,
+}) => {
   const [activeSubTab, setActiveSubTab] = useState<'timeclock' | 'payroll' | 'employees'>(initialSubTab);
   
   useEffect(() => {
@@ -301,16 +308,33 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     setTimeout(() => setToastMessage(null), 4000);
   };
 
+  const getAuthHeaders = (includeJson = false): Record<string, string> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) headers['Content-Type'] = 'application/json';
+    if (adminToken) headers['Authorization'] = `Bearer ${adminToken}`;
+    return headers;
+  };
+
   // Fetch initial data from backend API
   const fetchData = async () => {
+    if (!adminToken) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
+      const authInit = { headers: getAuthHeaders() };
       const [empRes, timeRes, payRes, auditRes] = await Promise.all([
-        fetch('/api/admin/employees'),
-        fetch('/api/admin/time-clock'),
-        fetch('/api/admin/payroll/runs'),
-        fetch('/api/admin/payroll/audit-logs'),
+        fetch('/api/admin/employees', authInit),
+        fetch('/api/admin/time-clock', authInit),
+        fetch('/api/admin/payroll/runs', authInit),
+        fetch('/api/admin/payroll/audit-logs', authInit),
       ]);
+
+      if ([empRes, timeRes, payRes, auditRes].some((r) => r.status === 401)) {
+        onAuthExpired?.();
+        return;
+      }
 
       if (empRes.ok) {
         const empJson = await empRes.json();
@@ -345,9 +369,10 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     };
     setAuditLogs((prev) => [newLog, ...prev]);
 
+    if (!adminToken) return;
     fetch('/api/admin/payroll/audit-logs', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(newLog),
     }).catch((err) => console.warn('Could not sync audit log to server:', err));
   };
@@ -612,7 +637,7 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     try {
       const res = await fetch(`/api/admin/time-clock/${shiftToAdjust.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           date: adjustDate,
           regularHours: newReg,
@@ -621,6 +646,10 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
           reason: adjustReason.trim(),
         }),
       });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (res.ok) {
         showToast(`Shift adjusted for ${shiftToAdjust.employeeName} and logged to audit trail!`);
       } else {
@@ -637,7 +666,7 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [adminToken]);
 
   // Set default employee selection when list loads
   useEffect(() => {
@@ -663,13 +692,17 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     try {
       const res = await fetch('/api/admin/time-clock/punch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           employeeId: targetId,
           pinCode: pinInput.trim() || undefined,
           taskNotes: punchTaskNotes.trim() || undefined,
         }),
       });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
 
       const json = await res.json();
       if (json.success) {
@@ -709,7 +742,7 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     try {
       const res = await fetch('/api/admin/time-clock/manual', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           employeeId: manualEmpId,
           date: manualDate,
@@ -718,6 +751,10 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
           taskNotes: manualNotes.trim(),
         }),
       });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
 
       const json = await res.json();
       if (json.success) {
@@ -762,7 +799,14 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     }
 
     try {
-      const res = await fetch(`/api/admin/time-clock/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/admin/time-clock/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (res.ok) {
         showToast('Timesheet entry removed.');
         fetchData();
@@ -779,13 +823,17 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     try {
       const res = await fetch('/api/admin/payroll/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           periodStart,
           periodEnd,
           periodLabel: periodLabel.trim(),
         }),
       });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
 
       const json = await res.json();
       if (json.success) {
@@ -804,7 +852,14 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
   // Approve payroll run
   const handleApprovePayroll = async (runId: string) => {
     try {
-      const res = await fetch(`/api/admin/payroll/approve/${runId}`, { method: 'POST' });
+      const res = await fetch(`/api/admin/payroll/approve/${runId}`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (res.ok) {
         showToast('Payroll run approved and certified for disbursement!');
         fetchData();
@@ -817,7 +872,14 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
   // Mark single stub as paid
   const handleMarkStubPaid = async (stubId: string) => {
     try {
-      const res = await fetch(`/api/admin/payroll/pay-stub/${stubId}/pay`, { method: 'POST' });
+      const res = await fetch(`/api/admin/payroll/pay-stub/${stubId}/pay`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (res.ok) {
         showToast('Pay stub marked as Paid / Disbursed.');
         fetchData();
@@ -838,7 +900,7 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     try {
       const res = await fetch('/api/admin/employees', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           name: newEmpName.trim(),
           role: newEmpRole.trim(),
@@ -851,6 +913,10 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
           pinCode: newEmpPin.trim(),
         }),
       });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
 
       const json = await res.json();
       if (json.success) {
@@ -893,7 +959,7 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     setEditEmpEmergencyName(emp.emergencyContactName || '');
     setEditEmpEmergencyPhone(emp.emergencyContactPhone || '');
     setEditEmpStatus(emp.status || 'active');
-    setEditEmpPin(emp.pinCode || '');
+    setEditEmpPin('');
     setEditEmpRateReason('');
   };
 
@@ -953,9 +1019,13 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     try {
       const res = await fetch(`/api/admin/employees/${editingEmployee.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify(payload),
       });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
 
       const json = await res.json();
       if (json.success && json.employee) {
@@ -993,7 +1063,14 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
     }
 
     try {
-      const res = await fetch(`/api/admin/employees/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/admin/employees/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (res.status === 401) {
+        onAuthExpired?.();
+        return;
+      }
       if (res.ok) {
         showToast(`Staff profile for ${name} removed from workshop directory.`);
         fetchData();
@@ -1903,8 +1980,10 @@ export const AdminPayrollView: React.FC<AdminPayrollViewProps> = ({ initialSubTa
                         </div>
 
                         <div>
-                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Kiosk PIN Code:</span>
-                          <span className="font-mono font-extrabold text-[#0984E3]">•••• ({emp.pinCode})</span>
+                          <span className="text-slate-400 text-[10px] uppercase font-bold block">Kiosk PIN Status:</span>
+                          <span className="font-mono font-extrabold text-[#0984E3]">
+                            {emp.hasPin ? '•••• (Configured)' : 'Not set'}
+                          </span>
                         </div>
                       </div>
 

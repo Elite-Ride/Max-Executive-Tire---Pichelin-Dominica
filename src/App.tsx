@@ -85,282 +85,42 @@ export default function App() {
     setDeviceSimulatorPlatform(platform);
     setIsDeviceSimulatorOpen(true);
   };
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const isAdminLoggedIn = Boolean(adminToken);
+
+  useEffect(() => {
     try {
-      const val = localStorage.getItem('max_executive_admin_logged_in');
-      return val === null ? true : val === 'true';
-    } catch {
-      return true;
-    }
-  });
+      localStorage.removeItem('max_executive_admin_logged_in');
+    } catch {}
+  }, []);
+
   const [selectedTyreDetail, setSelectedTyreDetail] = useState<Tyre | null>(null);
 
-  const DEFAULT_INITIAL_RESERVATIONS: AdminOrder[] = useMemo(() => [
-    {
-      id: 'ord-pichelin-01',
-      reservationCode: 'MTC-849201',
-      customerName: 'Marcus Fontaine',
-      customerPhone: '+1 (767) 245-8912',
-      customerEmail: 'mfontaine.dom@gmail.com',
-      vehicleInfo: 'Toyota Hilux 4x4 (Double Cab)',
-      preferredDate: 'Today (Fast-Lane Fitting)',
-      items: [
-        {
-          id: 'cart-1',
-          tyre: TYRES_DATA[0],
-          quantity: 2,
-          includeMounting: true,
-          includeNewValves: true,
-          includeShredding: true
-        }
-      ],
-      totalXCD: (TYRES_DATA[0].priceXCD + 20 + 15 + 1) * 2,
-      paymentMethod: 'Pay at Shop / WhatsApp',
-      timestamp: 'Today, 8:45 AM',
-      paymentStatus: 'Pending',
-      dispatchStatus: 'Pending'
-    },
-    {
-      id: 'ord-pichelin-02',
-      reservationCode: 'MTC-913404',
-      customerName: 'Kervin Charles',
-      customerPhone: '+1 (767) 612-4432',
-      customerEmail: 'kervin.c@dominica.dm',
-      vehicleInfo: 'Nissan X-Trail T32',
-      preferredDate: 'Today, 2:00 PM',
-      items: [
-        {
-          id: 'cart-2',
-          tyre: TYRES_DATA[1] || TYRES_DATA[0],
-          quantity: 2,
-          includeMounting: true,
-          includeNewValves: true,
-          includeShredding: false
-        }
-      ],
-      totalXCD: ((TYRES_DATA[1] || TYRES_DATA[0]).priceXCD + 20 + 15) * 2,
-      paymentMethod: 'Stripe Online',
-      timestamp: 'Yesterday, 3:15 PM',
-      paymentStatus: 'Confirmed',
-      dispatchStatus: 'Ready for Fitting'
-    },
-    {
-      id: 'ord-pichelin-04',
-      reservationCode: 'MTC-638291',
-      customerName: 'Marcus Fontaine',
-      customerPhone: '+1 (767) 245-8912',
-      customerEmail: 'mfontaine.dom@gmail.com',
-      vehicleInfo: 'Toyota Hilux 4x4 (Double Cab)',
-      preferredDate: 'Today, 10:30 AM',
-      items: [
-        {
-          id: 'cart-4',
-          tyre: TYRES_DATA[0],
-          quantity: 4,
-          includeMounting: true,
-          includeNewValves: true,
-          includeShredding: true
-        }
-      ],
-      totalXCD: (TYRES_DATA[0].priceXCD + 20 + 15 + 1) * 4,
-      paymentMethod: 'Stripe Online',
-      timestamp: 'Today, 8:00 AM',
-      paymentStatus: 'Confirmed',
-      dispatchStatus: 'Ready for Fitting'
-    },
-    {
-      id: 'ord-pichelin-05',
-      reservationCode: 'MTC-552190',
-      customerName: 'Janice Laurent',
-      customerPhone: '+1 (767) 275-3921',
-      customerEmail: 'janice.laurent@gmail.com',
-      vehicleInfo: 'Toyota RAV4 AWD',
-      preferredDate: 'Today, 3:30 PM',
-      items: [
-        {
-          id: 'cart-5',
-          tyre: TYRES_DATA[2] || TYRES_DATA[0],
-          quantity: 2,
-          includeMounting: true,
-          includeNewValves: true,
-          includeShredding: true
-        }
-      ],
-      totalXCD: ((TYRES_DATA[2] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 2,
-      paymentMethod: 'Pay at Shop / WhatsApp',
-      timestamp: 'Today, 9:15 AM',
-      paymentStatus: 'Pending',
-      dispatchStatus: 'Ready for Fitting'
-    },
-    {
-      id: 'ord-pichelin-03',
-      reservationCode: 'MTC-724189',
-      customerName: 'Althea St. Jean',
-      customerPhone: '+1 (767) 316-9081',
-      customerEmail: 'althea.stjean@gmail.com',
-      vehicleInfo: 'Suzuki Swift (ZXI Hatchback)',
-      preferredDate: 'Yesterday Morning',
-      items: [
-        {
-          id: 'cart-3',
-          tyre: TYRES_DATA[2] || TYRES_DATA[0],
-          quantity: 4,
-          includeMounting: true,
-          includeNewValves: true,
-          includeShredding: true
-        }
-      ],
-      totalXCD: ((TYRES_DATA[2] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 4,
-      paymentMethod: 'Stripe Online',
-      timestamp: '2 days ago',
-      paymentStatus: 'Confirmed',
-      dispatchStatus: 'Completed'
-    }
-  ], []);
-
-  const [adminOrders, setAdminOrders] = useState<AdminOrder[]>(() => {
+  // Customer's own reservations created in this browser (isolated from other users)
+  const [myOrders, setMyOrders] = useState<AdminOrder[]>(() => {
     try {
-      const saved = localStorage.getItem('max_executive_admin_orders');
+      const saved = localStorage.getItem('max_executive_my_orders');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
+        if (Array.isArray(parsed)) return parsed;
       }
-      return [
-        {
-          id: 'ord-pichelin-01',
-          reservationCode: 'MTC-849201',
-          customerName: 'Marcus Fontaine',
-          customerPhone: '+1 (767) 245-8912',
-          customerEmail: 'mfontaine.dom@gmail.com',
-          vehicleInfo: 'Toyota Hilux 4x4 (Double Cab)',
-          preferredDate: 'Today (Fast-Lane Fitting)',
-          items: [
-            {
-              id: 'cart-1',
-              tyre: TYRES_DATA[0],
-              quantity: 2,
-              includeMounting: true,
-              includeNewValves: true,
-              includeShredding: true
-            }
-          ],
-          totalXCD: (TYRES_DATA[0].priceXCD + 20 + 15 + 1) * 2,
-          paymentMethod: 'Pay at Shop / WhatsApp',
-          timestamp: 'Today, 8:45 AM',
-          paymentStatus: 'Pending',
-          dispatchStatus: 'Pending'
-        },
-        {
-          id: 'ord-pichelin-02',
-          reservationCode: 'MTC-913404',
-          customerName: 'Kervin Charles',
-          customerPhone: '+1 (767) 612-4432',
-          customerEmail: 'kervin.c@dominica.dm',
-          vehicleInfo: 'Nissan X-Trail T32',
-          preferredDate: 'Today, 2:00 PM',
-          items: [
-            {
-              id: 'cart-2',
-              tyre: TYRES_DATA[1] || TYRES_DATA[0],
-              quantity: 2,
-              includeMounting: true,
-              includeNewValves: true,
-              includeShredding: false
-            }
-          ],
-          totalXCD: ((TYRES_DATA[1] || TYRES_DATA[0]).priceXCD + 20 + 15) * 2,
-          paymentMethod: 'Stripe Online',
-          timestamp: 'Yesterday, 3:15 PM',
-          paymentStatus: 'Confirmed',
-          dispatchStatus: 'Ready for Fitting'
-        },
-        {
-          id: 'ord-pichelin-04',
-          reservationCode: 'MTC-638291',
-          customerName: 'Marcus Fontaine',
-          customerPhone: '+1 (767) 245-8912',
-          customerEmail: 'mfontaine.dom@gmail.com',
-          vehicleInfo: 'Toyota Hilux 4x4 (Double Cab)',
-          preferredDate: 'Today, 10:30 AM',
-          items: [
-            {
-              id: 'cart-4',
-              tyre: TYRES_DATA[0],
-              quantity: 4,
-              includeMounting: true,
-              includeNewValves: true,
-              includeShredding: true
-            }
-          ],
-          totalXCD: (TYRES_DATA[0].priceXCD + 20 + 15 + 1) * 4,
-          paymentMethod: 'Stripe Online',
-          timestamp: 'Today, 8:00 AM',
-          paymentStatus: 'Confirmed',
-          dispatchStatus: 'Ready for Fitting'
-        },
-        {
-          id: 'ord-pichelin-05',
-          reservationCode: 'MTC-552190',
-          customerName: 'Janice Laurent',
-          customerPhone: '+1 (767) 275-3921',
-          customerEmail: 'janice.laurent@gmail.com',
-          vehicleInfo: 'Toyota RAV4 AWD',
-          preferredDate: 'Today, 3:30 PM',
-          items: [
-            {
-              id: 'cart-5',
-              tyre: TYRES_DATA[2] || TYRES_DATA[0],
-              quantity: 2,
-              includeMounting: true,
-              includeNewValves: true,
-              includeShredding: true
-            }
-          ],
-          totalXCD: ((TYRES_DATA[2] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 2,
-          paymentMethod: 'Pay at Shop / WhatsApp',
-          timestamp: 'Today, 9:15 AM',
-          paymentStatus: 'Pending',
-          dispatchStatus: 'Ready for Fitting'
-        },
-        {
-          id: 'ord-pichelin-03',
-          reservationCode: 'MTC-724189',
-          customerName: 'Althea St. Jean',
-          customerPhone: '+1 (767) 316-9081',
-          customerEmail: 'althea.stjean@gmail.com',
-          vehicleInfo: 'Suzuki Swift (ZXI Hatchback)',
-          preferredDate: 'Yesterday Morning',
-          items: [
-            {
-              id: 'cart-3',
-              tyre: TYRES_DATA[2] || TYRES_DATA[0],
-              quantity: 4,
-              includeMounting: true,
-              includeNewValves: true,
-              includeShredding: true
-            }
-          ],
-          totalXCD: ((TYRES_DATA[2] || TYRES_DATA[0]).priceXCD + 20 + 15 + 1) * 4,
-          paymentMethod: 'Stripe Online',
-          timestamp: '2 days ago',
-          paymentStatus: 'Confirmed',
-          dispatchStatus: 'Completed'
-        }
-      ];
+      return [];
     } catch {
       return [];
     }
   });
 
-  // Real-time active orders count for admin badge (pending dispatch or workshop fitting)
+  // Server-backed Admin Orders (populated only after server-verified Admin login)
+  const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([]);
+
+  // Real-time active orders count for admin badge (only populated for authenticated admin)
   const activeOrdersCount = useMemo(() => {
+    if (!isAdminLoggedIn) return 0;
     return adminOrders.filter(o => {
       const s = (o.dispatchStatus || '').toLowerCase();
       return s !== 'dispatched' && s !== 'completed' && s !== 'cancelled';
     }).length;
-  }, [adminOrders]);
+  }, [adminOrders, isAdminLoggedIn]);
 
   const [whatsappCustomMessage, setWhatsappCustomMessage] = useState<string>(() => {
     try {
@@ -442,6 +202,16 @@ export default function App() {
       [tyreId]: newPriceXCD
     }));
     logActivity('PRICE_UPDATE', `Updated price for tyre ${tyreId} to EC$ ${newPriceXCD}`);
+    if (adminToken) {
+      fetch(`/api/admin/inventory/${encodeURIComponent(tyreId)}/price`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ newPrice: newPriceXCD, updatedBy: 'Admin Portal' }),
+      }).catch(() => {});
+    }
   };
 
   const handleUpdateSingleTyreStock = (tyreId: string, newStock: number) => {
@@ -450,11 +220,31 @@ export default function App() {
       [tyreId]: newStock
     }));
     logActivity('STATUS_CHANGE', `Updated inventory stock for tyre ${tyreId} to ${newStock} units`);
+    if (adminToken) {
+      fetch(`/api/admin/inventory/${encodeURIComponent(tyreId)}/stock`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ stockCount: newStock }),
+      }).catch(() => {});
+    }
   };
 
   const handleAddNewTyreToInventory = (newTyre: Tyre) => {
     setCustomTyres(prev => [newTyre, ...prev]);
     logActivity('OTHER', `Added new tyre SKU to inventory: ${newTyre.brand} ${newTyre.modelName} (${newTyre.size})`);
+    if (adminToken) {
+      fetch('/api/admin/inventory', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify(newTyre),
+      }).catch(() => {});
+    }
   };
 
   const handleBulkUpdateTyrePrices = (category: string, newPriceXCD: number, mode: 'set' | 'add' | 'subtract' = 'set') => {
@@ -552,11 +342,38 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('max_executive_admin_orders', JSON.stringify(adminOrders));
+      localStorage.setItem('max_executive_my_orders', JSON.stringify(myOrders));
     } catch (e) {
-      console.warn('Could not save admin orders:', e);
+      console.warn('Could not save customer orders:', e);
     }
-  }, [adminOrders]);
+  }, [myOrders]);
+
+  useEffect(() => {
+    if (!adminToken) {
+      setAdminOrders([]);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/admin/orders', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+      .then((res) => {
+        if (res.status === 401) {
+          handleLogoffAdmin();
+          return null;
+        }
+        return res.ok ? res.json() : null;
+      })
+      .then((data) => {
+        if (!cancelled && data?.orders && Array.isArray(data.orders)) {
+          setAdminOrders(data.orders);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [adminToken]);
 
   const handleOpenAdmin = () => {
     if (isAdminLoggedIn) {
@@ -594,21 +411,22 @@ export default function App() {
     }
   }, [activeTab]);
 
-  const handleSuccessLogin = () => {
-    setIsAdminLoggedIn(true);
-    try {
-      localStorage.setItem('max_executive_admin_logged_in', 'true');
-    } catch {}
+  const handleSuccessLogin = (token: string) => {
+    setAdminToken(token);
     setIsAdminLoginOpen(false);
     setIsAdminOrdersOpen(true);
   };
 
   const handleLogoffAdmin = () => {
-    setIsAdminLoggedIn(false);
-    try {
-      localStorage.removeItem('max_executive_admin_logged_in');
-    } catch {}
+    setAdminToken(null);
+    setAdminOrders([]);
     setIsAdminOrdersOpen(false);
+  };
+
+  const handleUpdateMyOrderStatus = (orderId: string, status: AdminOrder['dispatchStatus']) => {
+    setMyOrders((prev) =>
+      prev.map((o) => (o.id === orderId ? { ...o, dispatchStatus: status } : o))
+    );
   };
 
   const handleUpdateOrder = (orderId: string, updatedFields: Partial<AdminOrder>) => {
@@ -619,6 +437,16 @@ export default function App() {
       }
       return prev.map(o => o.id === orderId ? { ...o, ...updatedFields } : o);
     });
+    if (adminToken) {
+      fetch(`/api/admin/orders/${orderId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify(updatedFields),
+      }).catch(() => {});
+    }
   };
 
   const handleDeleteOrder = (orderId: string) => {
@@ -629,34 +457,101 @@ export default function App() {
       }
       return prev.filter(o => o.id !== orderId);
     });
+    if (adminToken) {
+      fetch(`/api/admin/orders/${orderId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }).catch(() => {});
+    }
   };
 
   const handleBulkUpdateOrders = (orderIds: string[], updatedFields: Partial<AdminOrder>) => {
     setAdminOrders(prev => prev.map(o => orderIds.includes(o.id) ? { ...o, ...updatedFields } : o));
     logActivity('BULK_ACTION', `Bulk updated ${orderIds.length} orders`);
+    if (adminToken && updatedFields.dispatchStatus) {
+      fetch('/api/admin/orders/bulk-status', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ orderIds, status: updatedFields.dispatchStatus }),
+      }).catch(() => {});
+    }
   };
 
   const handleBulkDeleteOrders = (orderIds: string[]) => {
     setAdminOrders(prev => prev.filter(o => !orderIds.includes(o.id)));
     logActivity('ORDER_DELETION', `Bulk deleted ${orderIds.length} orders`);
+    if (adminToken) {
+      fetch('/api/admin/orders/bulk-delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ orderIds }),
+      }).catch(() => {});
+    }
   };
 
   const handleClearOrders = () => {
     setAdminOrders([]);
     logActivity('ORDER_DELETION', 'Cleared all customer orders');
+    if (adminToken) {
+      fetch('/api/admin/orders/clear', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }).catch(() => {});
+    }
   };
 
   const handleOrderSubmitted = (orderData: Omit<AdminOrder, 'id' | 'timestamp'>) => {
     const isOnlinePaid =
       orderData.paymentMethod === 'Stripe Online' ||
       orderData.paymentMethod === 'PayPal Online';
+    const paymentStatus = orderData.paymentStatus || (isOnlinePaid ? 'Confirmed' : 'Pending');
     const newOrder: AdminOrder = {
       ...orderData,
-      paymentStatus: orderData.paymentStatus || (isOnlinePaid ? 'Confirmed' : 'Pending'),
+      paymentStatus,
+      id: 'ord-' + Date.now(),
+      timestamp: new Date().toLocaleString(),
+    };
+    setMyOrders((prev) => [newOrder, ...prev]);
+
+    fetch('/api/bookings/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...orderData, paymentStatus }),
+    }).catch(() => {});
+
+    if (adminToken) {
+      setAdminOrders((prev) => [newOrder, ...prev]);
+    }
+  };
+
+  const handleAdminAddOrder = (orderData: Omit<AdminOrder, 'id' | 'timestamp'>) => {
+    const isOnlinePaid =
+      orderData.paymentMethod === 'Stripe Online' ||
+      orderData.paymentMethod === 'PayPal Online';
+    const paymentStatus = orderData.paymentStatus || (isOnlinePaid ? 'Confirmed' : 'Pending');
+    const newOrder: AdminOrder = {
+      ...orderData,
+      paymentStatus,
       id: 'ord-' + Date.now(),
       timestamp: new Date().toLocaleString(),
     };
     setAdminOrders((prev) => [newOrder, ...prev]);
+    if (adminToken) {
+      fetch('/api/admin/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ ...orderData, paymentStatus }),
+      }).catch(() => {});
+    }
   };
 
   // Filters
@@ -1047,12 +942,12 @@ export default function App() {
           {activeTab === 'orders' && (
             <div className="animate-fade-in space-y-6">
               <MyOrdersView
-                orders={adminOrders}
+                orders={myOrders}
                 servicePrices={servicePrices}
                 compact={false}
                 onBrowseInventory={() => setActiveTab('inventory')}
                 onUpdateOrderStatus={(orderId, status) => {
-                  handleUpdateOrder(orderId, { dispatchStatus: status });
+                  handleUpdateMyOrderStatus(orderId, status);
                 }}
               />
             </div>
@@ -1110,7 +1005,7 @@ export default function App() {
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         cartItems={cartItems}
-        orders={adminOrders}
+        orders={myOrders}
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onToggleService={handleToggleService}
@@ -1118,7 +1013,7 @@ export default function App() {
         servicePrices={servicePrices}
         onOrderSubmitted={handleOrderSubmitted}
         onUpdateOrderStatus={(orderId, status) => {
-          handleUpdateOrder(orderId, { dispatchStatus: status });
+          handleUpdateMyOrderStatus(orderId, status);
         }}
       />
 
@@ -1157,13 +1052,15 @@ export default function App() {
             logActivity('OTHER', 'Cleared admin activity log');
           }}
           onBulkUpdateTyrePrices={handleBulkUpdateTyrePrices}
-          onAddOrder={handleOrderSubmitted}
+          onAddOrder={handleAdminAddOrder}
           tyres={tyresWithOverrides}
           onOpenDeviceSimulator={handleOpenDeviceSimulator}
           onUpdateTyrePrice={handleUpdateSingleTyrePrice}
           onUpdateTyreStock={handleUpdateSingleTyreStock}
           onAddNewTyre={handleAddNewTyreToInventory}
           volcoraDrawer={volcoraDrawer}
+          adminToken={adminToken}
+          onAuthExpired={handleLogoffAdmin}
         />
       </ErrorBoundary>
 

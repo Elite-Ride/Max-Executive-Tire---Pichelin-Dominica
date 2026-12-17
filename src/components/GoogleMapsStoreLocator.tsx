@@ -17,8 +17,7 @@ import {
   MessageSquare, 
   Car, 
   Layers, 
-  Route, 
-  Key, 
+  Route,
   ExternalLink, 
   CheckCircle2,
   Clock,
@@ -147,24 +146,11 @@ export const GoogleMapsStoreLocator: React.FC = () => {
   const [selectedOrigin, setSelectedOrigin] = useState<string>('roseau');
   const [routeStats, setRouteStats] = useState<{ distance: string; duration: string } | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
-  const [showKeySetup, setShowKeySetup] = useState(false);
-  const [customKeyInput, setCustomKeyInput] = useState('');
   const [embedZoom, setEmbedZoom] = useState(15);
   const [embedType, setEmbedType] = useState<'m' | 'k'>('m'); // m = roadmap, k = satellite
 
-  // Read stored or environment key
-  const [activeKey, setActiveKey] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('max_executive_gmp_key');
-      if (stored) return stored;
-    }
-    return (
-      process.env.GOOGLE_MAPS_PLATFORM_KEY ||
-      (import.meta as any).env?.VITE_GOOGLE_MAPS_PLATFORM_KEY ||
-      (globalThis as any).GOOGLE_MAPS_PLATFORM_KEY ||
-      ''
-    );
-  });
+  // Read public browser-scoped Vite Maps key (restricted by HTTP referrer)
+  const activeKey: string = (import.meta as any).env?.VITE_GOOGLE_MAPS_PLATFORM_KEY || '';
 
   const [authFailed, setAuthFailed] = useState(false);
 
@@ -208,21 +194,6 @@ export const GoogleMapsStoreLocator: React.FC = () => {
     setIsNavigating(true);
   };
 
-  const handleSaveCustomKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (customKeyInput.trim()) {
-      localStorage.setItem('max_executive_gmp_key', customKeyInput.trim());
-      setActiveKey(customKeyInput.trim());
-      setShowKeySetup(false);
-    }
-  };
-
-  const handleClearKey = () => {
-    localStorage.removeItem('max_executive_gmp_key');
-    setActiveKey('');
-    setCustomKeyInput('');
-  };
-
   return (
     <div id="google-maps-store-locator" className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-6">
       
@@ -234,18 +205,10 @@ export const GoogleMapsStoreLocator: React.FC = () => {
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               Google Maps Interactive Workshop Locator
             </div>
-            {hasValidKey ? (
+            {hasValidKey && (
               <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md font-bold">
                 Live Maps API Active
               </span>
-            ) : (
-              <button
-                onClick={() => setShowKeySetup(!showKeySetup)}
-                className="text-[10px] text-blue-300 hover:text-white underline font-medium flex items-center gap-1"
-              >
-                <Key className="w-3 h-3" />
-                <span>Custom Key Setup</span>
-              </button>
             )}
           </div>
 
@@ -283,51 +246,6 @@ export const GoogleMapsStoreLocator: React.FC = () => {
           </a>
         </div>
       </div>
-
-      {/* Optional Custom API Key Drawer */}
-      {showKeySetup && (
-        <div className="mx-4 sm:mx-6 p-4 bg-slate-900 text-white rounded-xl border border-slate-800 text-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="font-bold flex items-center gap-1.5 text-blue-400">
-              <Key className="w-4 h-4" />
-              <span>Google Maps Platform API Key Configuration</span>
-            </div>
-            <button
-              onClick={() => setShowKeySetup(false)}
-              className="text-slate-400 hover:text-white text-xs"
-            >
-              ✕ Close
-            </button>
-          </div>
-          <p className="text-slate-300 text-[11px]">
-            To activate vector map layers and real-time SDK routing, enter your Google Maps Platform key below. The interactive map marker for Maranatha Square works seamlessly with or without an active key.
-          </p>
-          <form onSubmit={handleSaveCustomKey} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              placeholder="AIzaSy..."
-              value={customKeyInput}
-              onChange={(e) => setCustomKeyInput(e.target.value)}
-              className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-blue-500"
-            />
-            <button
-              type="submit"
-              className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-1.5 rounded-lg transition text-xs"
-            >
-              Save Key
-            </button>
-            {hasValidKey && (
-              <button
-                type="button"
-                onClick={handleClearKey}
-                className="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs"
-              >
-                Reset
-              </button>
-            )}
-          </form>
-        </div>
-      )}
 
       {/* Main Content Grid: Map + Interactive Directions Panel */}
       <div className="p-4 sm:p-6 pt-0 grid grid-cols-1 lg:grid-cols-12 gap-6">

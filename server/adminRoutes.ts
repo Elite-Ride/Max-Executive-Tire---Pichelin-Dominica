@@ -1,7 +1,88 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
+import rateLimit from 'express-rate-limit';
 import { TYRES_DATA } from '../src/data/tyresData';
+
+const ADMIN_SESSION_SECRET =
+  (process.env.ADMIN_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+
+function hashSecret(secret: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(secret, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifySecret(candidate: string, storedHash?: string): boolean {
+  if (!storedHash || !storedHash.includes(':')) return false;
+  const [salt, expectedHex] = storedHash.split(':');
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(candidate, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function verifyEnvPasscode(candidate: string, expected: string): boolean {
+  const a = crypto.createHash('sha256').update(candidate).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function signAdminToken(): string {
+  const now = Date.now();
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin', iat: now, exp: now + ADMIN_TOKEN_TTL_MS })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', ADMIN_SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token: string): { role: string } | null {
+  if (!token || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return null;
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', ADMIN_SESSION_SECRET)
+      .update(payload)
+      .digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'));
+    if (!decoded || decoded.role !== 'admin' || typeof decoded.exp !== 'number') return null;
+    if (decoded.exp <= Date.now()) return null;
+    return { role: 'admin' };
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req: Request): string {
+  const header = req.get('Authorization') || '';
+  return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
+function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  const token = extractBearerToken(req);
+  const verified = verifyAdminToken(token);
+  if (!verified || verified.role !== 'admin') {
+    return res.status(401).json({ error: 'Admin authentication required.' });
+  }
+  next();
+}
 
 export interface Employee {
   id: string;
@@ -16,7 +97,9 @@ export interface Employee {
   overtimeRateXCD: number;
   status: 'active' | 'on_leave' | 'inactive';
   hireDate: string;
-  pinCode: string;
+  pinCode?: string;
+  pinHash?: string;
+  hasPin?: boolean;
 }
 
 export interface TimeEntry {
@@ -163,7 +246,6 @@ const SEED_EMPLOYEES: Employee[] = [
     overtimeRateXCD: 36.0,
     status: 'active',
     hireDate: '2023-04-15',
-    pinCode: '1001',
   },
   {
     id: 'emp-02',
@@ -178,7 +260,6 @@ const SEED_EMPLOYEES: Employee[] = [
     overtimeRateXCD: 30.0,
     status: 'active',
     hireDate: '2023-09-01',
-    pinCode: '1002',
   },
   {
     id: 'emp-03',
@@ -193,7 +274,6 @@ const SEED_EMPLOYEES: Employee[] = [
     overtimeRateXCD: 27.75,
     status: 'active',
     hireDate: '2024-01-10',
-    pinCode: '1003',
   },
   {
     id: 'emp-04',
@@ -208,7 +288,6 @@ const SEED_EMPLOYEES: Employee[] = [
     overtimeRateXCD: 33.0,
     status: 'active',
     hireDate: '2024-05-20',
-    pinCode: '1004',
   },
 ];
 
@@ -375,6 +454,7 @@ interface StoredData {
   settings: WorkshopSettings;
   payrollAuditLogs?: PayrollAuditEntry[];
   adminActivityLog?: any[];
+  adminCredentialHash?: string;
 }
 
 function generateSeedAuditLogs(): PayrollAuditEntry[] {
@@ -415,14 +495,53 @@ function generateSeedAuditLogs(): PayrollAuditEntry[] {
   ];
 }
 
+function sanitizeEmployee(emp: Employee): Omit<Employee, 'pinCode' | 'pinHash'> & { hasPin: boolean } {
+  const { pinCode: _pc, pinHash, ...rest } = emp;
+  return {
+    ...rest,
+    hasPin: Boolean(pinHash),
+  };
+}
+
+function migrateLegacyPins(employees: Employee[]): { employees: Employee[]; changed: boolean } {
+  let changed = false;
+  const next = employees.map((emp) => {
+    if (emp.pinCode) {
+      changed = true;
+      const pinHash = emp.pinHash || hashSecret(String(emp.pinCode));
+      const { pinCode: _removed, ...rest } = emp;
+      return { ...rest, pinHash };
+    }
+    return emp;
+  });
+  return { employees: next, changed };
+}
+
+function getAuthMode(data: StoredData): 'env' | 'claimed' | 'unclaimed' {
+  if ((process.env.ADMIN_PASSCODE || '').trim().length > 0) return 'env';
+  if (data.adminCredentialHash) return 'claimed';
+  return 'unclaimed';
+}
+
 function loadData(): StoredData {
   // Check main unified store first
   try {
     if (fs.existsSync(DATA_FILE)) {
       const raw = fs.readFileSync(DATA_FILE, 'utf-8');
       const parsed: StoredData = JSON.parse(raw);
+      let dirty = false;
       if (!parsed.payrollAuditLogs || parsed.payrollAuditLogs.length === 0) {
         parsed.payrollAuditLogs = generateSeedAuditLogs();
+        dirty = true;
+      }
+      if (Array.isArray(parsed.employees)) {
+        const migrated = migrateLegacyPins(parsed.employees);
+        if (migrated.changed) {
+          parsed.employees = migrated.employees;
+          dirty = true;
+        }
+      }
+      if (dirty) {
         saveData(parsed);
       }
       return parsed;
@@ -511,8 +630,147 @@ function saveData(data: StoredData): void {
   }
 }
 
+export function getServerInventoryPriceXCD(tyreId: string): number | null {
+  if (!tyreId) return null;
+  const data = loadData();
+  const invMatch = data.inventory.find((t: any) => t.id === tyreId);
+  if (invMatch && typeof invMatch.priceXCD === 'number' && invMatch.priceXCD >= 0) {
+    return invMatch.priceXCD;
+  }
+  const seedMatch = TYRES_DATA.find((t) => t.id === tyreId);
+  return seedMatch ? seedMatch.priceXCD : null;
+}
+
+export function appendCustomerOrder(orderInput: {
+  reservationCode?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  vehicleInfo: string;
+  preferredDate: string;
+  items: AdminOrderItem[];
+  totalXCD: number;
+  paymentMethod: string;
+  paymentStatus: 'Pending' | 'Confirmed';
+}): AdminOrder {
+  const data = loadData();
+  const code = orderInput.reservationCode || 'MET-' + Math.floor(100000 + Math.random() * 900000);
+  const newOrder: AdminOrder = {
+    id: 'ord-' + Date.now().toString(36) + '-' + crypto.randomBytes(2).toString('hex'),
+    reservationCode: code,
+    customerName: orderInput.customerName,
+    customerPhone: orderInput.customerPhone,
+    customerEmail: orderInput.customerEmail,
+    vehicleInfo: orderInput.vehicleInfo,
+    preferredDate: orderInput.preferredDate,
+    items: orderInput.items,
+    totalXCD: orderInput.totalXCD,
+    paymentMethod: orderInput.paymentMethod,
+    timestamp: new Date().toLocaleString('en-US'),
+    paymentStatus: orderInput.paymentStatus,
+    dispatchStatus: 'Pending',
+    assignedBay: 'Bay 1 (Fast-Lane)',
+  };
+  data.orders.unshift(newOrder);
+  saveData(data);
+  return newOrder;
+}
+
 export function createAdminRouter(): Router {
   const router = Router();
+
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many authentication attempts. Please wait 15 minutes.' },
+  });
+
+  const pinPunchLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many time-clock attempts. Please wait 15 minutes.' },
+  });
+
+  // ==========================================
+  // ADMIN AUTHENTICATION & FIRST-RUN SETUP
+  // ==========================================
+  router.get('/auth/status', (req: Request, res: Response) => {
+    const data = loadData();
+    const token = extractBearerToken(req);
+    const verified = verifyAdminToken(token);
+    res.json({
+      success: true,
+      mode: getAuthMode(data),
+      authenticated: Boolean(verified),
+    });
+  });
+
+  router.post('/auth/setup', authLimiter, (req: Request, res: Response) => {
+    const data = loadData();
+    const mode = getAuthMode(data);
+    if (mode !== 'unclaimed') {
+      return res.status(409).json({
+        error: 'Admin password is already configured. Please sign in instead.',
+      });
+    }
+
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+    if (rawPassword.length < 6 || rawPassword.length > 128) {
+      return res.status(400).json({
+        error: 'Admin password must be between 6 and 128 characters.',
+      });
+    }
+
+    data.adminCredentialHash = hashSecret(rawPassword);
+    saveData(data);
+
+    const token = signAdminToken();
+    return res.status(201).json({
+      success: true,
+      token,
+      mode: 'claimed',
+    });
+  });
+
+  router.post('/auth/login', authLimiter, (req: Request, res: Response) => {
+    const data = loadData();
+    const mode = getAuthMode(data);
+    const rawPassword = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    if (!rawPassword || rawPassword.length > 128) {
+      return res.status(400).json({ error: 'Password is required.' });
+    }
+
+    if (mode === 'unclaimed') {
+      return res.status(400).json({
+        error: 'Admin password has not been set up yet. Complete first-run setup first.',
+      });
+    }
+
+    const envPass = (process.env.ADMIN_PASSCODE || '').trim();
+    const valid =
+      mode === 'env'
+        ? verifyEnvPasscode(rawPassword, envPass)
+        : verifySecret(rawPassword, data.adminCredentialHash);
+
+    if (!valid) {
+      return res.status(401).json({ error: 'Invalid admin password.' });
+    }
+
+    const token = signAdminToken();
+    return res.json({
+      success: true,
+      token,
+      mode,
+    });
+  });
+
+  // Require verified Admin role for every operational route & store table below
+  router.use(requireAdminAuth);
 
   // ==========================================
   // SYSTEM HEALTH & STATUS OVERVIEW
@@ -901,7 +1159,7 @@ export function createAdminRouter(): Router {
     res.json({
       success: true,
       count: data.employees.length,
-      employees: data.employees,
+      employees: data.employees.map(sanitizeEmployee),
     });
   });
 
@@ -913,6 +1171,7 @@ export function createAdminRouter(): Router {
 
     const data = loadData();
     const rate = Number(hourlyRateXCD) || 20.0;
+    const rawPin = typeof pinCode === 'string' ? pinCode.trim() : '';
     const newEmp: Employee = {
       id: 'emp-' + Date.now().toString(36),
       name: name.trim(),
@@ -926,7 +1185,7 @@ export function createAdminRouter(): Router {
       overtimeRateXCD: Math.round(rate * 1.5 * 100) / 100,
       status: 'active',
       hireDate: new Date().toISOString().split('T')[0],
-      pinCode: pinCode?.trim() || String(Math.floor(1000 + Math.random() * 9000)),
+      pinHash: rawPin ? hashSecret(rawPin) : undefined,
     };
 
     data.employees.push(newEmp);
@@ -945,7 +1204,7 @@ export function createAdminRouter(): Router {
     });
 
     saveData(data);
-    res.status(201).json({ success: true, employee: newEmp });
+    res.status(201).json({ success: true, employee: sanitizeEmployee(newEmp) });
   });
 
   router.put('/employees/:id', (req: Request, res: Response) => {
@@ -988,8 +1247,11 @@ export function createAdminRouter(): Router {
       });
     }
 
+    const rawUpdatedPin = typeof req.body.pinCode === 'string' ? req.body.pinCode.trim() : '';
+    const { pinCode: _ignoredLegacyPin, ...existingSafe } = existing;
+
     data.employees[idx] = {
-      ...existing,
+      ...existingSafe,
       name: req.body.name ?? existing.name,
       role: req.body.role ?? existing.role,
       phone: req.body.phone ?? existing.phone,
@@ -1000,11 +1262,11 @@ export function createAdminRouter(): Router {
       hourlyRateXCD: rate,
       overtimeRateXCD: Math.round(rate * 1.5 * 100) / 100,
       status: req.body.status ?? existing.status,
-      pinCode: req.body.pinCode ?? existing.pinCode,
+      pinHash: rawUpdatedPin ? hashSecret(rawUpdatedPin) : existing.pinHash,
     };
 
     saveData(data);
-    res.json({ success: true, employee: data.employees[idx] });
+    res.json({ success: true, employee: sanitizeEmployee(data.employees[idx]) });
   });
 
   router.delete('/employees/:id', (req: Request, res: Response) => {
@@ -1049,12 +1311,13 @@ export function createAdminRouter(): Router {
     });
   });
 
-  router.post('/time-clock/punch', (req: Request, res: Response) => {
+  router.post('/time-clock/punch', pinPunchLimiter, (req: Request, res: Response) => {
     const { employeeId, pinCode, taskNotes } = req.body;
     const data = loadData();
 
+    const cleanPin = typeof pinCode === 'string' ? pinCode.trim() : '';
     const emp = data.employees.find(
-      (e) => e.id === employeeId || (pinCode && e.pinCode === pinCode)
+      (e) => (employeeId && e.id === employeeId) || (cleanPin && verifySecret(cleanPin, e.pinHash))
     );
     if (!emp) {
       return res.status(404).json({ error: 'Employee not found or invalid PIN' });

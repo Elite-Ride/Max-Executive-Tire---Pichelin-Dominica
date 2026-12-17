@@ -19,11 +19,13 @@ import {
 interface AdminBackendStatusModalProps {
   isOpen: boolean;
   onClose: () => void;
+  adminToken?: string | null;
 }
 
 export const AdminBackendStatusModal: React.FC<AdminBackendStatusModalProps> = ({
   isOpen,
   onClose,
+  adminToken,
 }) => {
   const [statusData, setStatusData] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(false);
@@ -34,7 +36,9 @@ export const AdminBackendStatusModal: React.FC<AdminBackendStatusModalProps> = (
     try {
       setLoading(true);
       const start = performance.now();
-      const res = await fetch('/api/admin/status');
+      const res = await fetch('/api/admin/status', {
+        headers: adminToken ? { Authorization: `Bearer ${adminToken}` } : {},
+      });
       const latency = Math.round(performance.now() - start);
       setPingLatencyMs(latency);
 
